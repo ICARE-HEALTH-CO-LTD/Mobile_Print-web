@@ -20,6 +20,7 @@ export async function api(action, body = {}) {
   if (!res.ok) {
     const e = new Error(data.error || 'ระบบขัดข้อง กรุณาลองใหม่อีกครั้ง');
     e.status = res.status;
+    e.code = data.code || '';
     throw e;
   }
   return data;

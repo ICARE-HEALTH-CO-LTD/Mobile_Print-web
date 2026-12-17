@@ -26,7 +26,8 @@ async function boot() {
       sess = await api('session', { link });
       localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
     } catch (e) {
-      show($('msg'), e.message, 'err');
+      // reason code (expired / reused / bad_signature …) tells support why the link failed
+      show($('msg'), e.message + (e.code ? ' [' + e.code + ']' : ''), 'err');
     }
   }
   sess = sess || loadSession();

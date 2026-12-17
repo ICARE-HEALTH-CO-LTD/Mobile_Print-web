@@ -1,0 +1,63 @@
+/* ---------- label (shared by phone preview and hub print) ---------- */
+.lb-page {
+  box-sizing: border-box; padding: 2.5mm 3mm; overflow: hidden; background: #fff; color: #000;
+  font-family: Tahoma, 'Leelawadee UI', 'Noto Sans Thai', sans-serif; font-size: 7.2pt; line-height: 1.25;
+  display: flex; flex-direction: column; gap: 0.6mm;
+}
+.lb-head { border-bottom: 0.3mm solid #000; padding-bottom: 0.6mm; }
+.lb-shop { font-weight: bold; font-size: 8.5pt; }
+.lb-addr { font-size: 6pt; }
+.lb-row { display: flex; align-items: baseline; gap: 1mm; }
+.lb-cap { white-space: nowrap; font-weight: bold; }
+.lb-val { flex: 1; min-width: 4mm; border-bottom: 0.2mm dotted #000; padding: 0 0.5mm; overflow-wrap: anywhere; }
+.lb-short { flex: 0 0 12mm; }
+.lb-num { flex: 0 0 9mm; text-align: center; font-size: 9pt; font-weight: bold; }
+.lb-drug .lb-val { font-size: 9pt; font-weight: bold; }
+.lb-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0 1.5mm; font-size: 6.6pt; }
+.lb-chk { display: flex; gap: 0.8mm; align-items: baseline; }
+.lb-chk:not(.on) span:last-child { text-decoration: line-through; color: #444; }
+.lb-box { font-size: 8.5pt; line-height: 1; }
+.lb-note .lb-val { min-height: 6mm; }
+
+/* ---------- app screens ---------- */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, 'Leelawadee UI', 'Noto Sans Thai', sans-serif; background: #f4f5f9; color: #1d2340; }
+header.bar { background: #2A2D79; color: #fff; padding: 10px 14px; display: flex; gap: 8px; align-items: center; }
+header.bar { flex-wrap: wrap; }
+header.bar h1 { font-size: 17px; margin: 0; flex: 1; white-space: nowrap; }
+header.bar small { opacity: .85; }
+main { max-width: 720px; margin: 0 auto; padding: 12px; }
+.card { background: #fff; border-radius: 10px; padding: 12px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.card h2 { font-size: 15px; margin: 0 0 8px; }
+label.f { display: block; font-size: 13px; margin: 8px 0 3px; color: #555; }
+input, select, textarea { width: 100%; font: inherit; font-size: 16px; padding: 8px; border: 1px solid #c8cbe0; border-radius: 7px; background: #fff; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips label { display: flex; gap: 4px; align-items: center; border: 1px solid #c8cbe0; border-radius: 16px; padding: 6px 10px; font-size: 14px; background: #fff; }
+.chips input { width: auto; }
+button { font: inherit; font-size: 16px; border: 0; border-radius: 8px; padding: 10px 16px; background: #F28120; color: #fff; cursor: pointer; }
+button.sec { background: #e7e8f3; color: #2A2D79; }
+button.danger { background: #c0392b; }
+button:disabled { opacity: .5; cursor: default; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.msg { padding: 8px 10px; border-radius: 7px; margin: 8px 0; font-size: 14px; }
+.msg.ok { background: #e6f6ea; color: #1e6b33; } .msg.err { background: #fdeaea; color: #a12020; } .msg.info { background: #eef0fb; }
+.hidden { display: none !important; }
+.preview { display: flex; justify-content: center; padding: 8px; background: #e7e8f3; border-radius: 8px; overflow: auto; }
+.preview .lb-page { box-shadow: 0 1px 4px rgba(0,0,0,.25); zoom: 1.35; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #aaa; margin-right: 4px; }
+.dot.on { background: #27ae60; }
+table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.list td { padding: 6px 4px; border-top: 1px solid #eee; vertical-align: top; }
+.bigcode { font: bold 44px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 6px; text-align: center; padding: 12px; background: #fff7ef; border: 2px dashed #F28120; border-radius: 10px; }
+.log { font: 13px/1.5 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; background: #fafafa; padding: 6px; border-radius: 6px; }
+
+/* hub: only the label pages go to the printer */
+#printArea { position: absolute; left: -10000px; top: 0; }
+@media print {
+  body { background: #fff; }
+  body > *:not(#printArea) { display: none !important; }
+  #printArea { position: static; }
+  #printArea .lb-page { page-break-after: always; break-after: page; }
+  #printArea .lb-page:last-child { page-break-after: auto; break-after: auto; }
+}

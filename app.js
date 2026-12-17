@@ -1,0 +1,249 @@
+import { api, show } from './api.js';
+import { renderLabel } from './label.js';
+
+const SESSION_KEY = 'prn-session-v1';
+const LAST_PRINTER_KEY = 'prn-last-printer';
+const $ = (id) => document.getElementById(id);
+
+let sess = null; // { session, staff, expiresAt }
+let printers = [];
+let today = '';
+
+function loadSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    return s && s.expiresAt > Date.now() ? s : null;
+  } catch { return null; }
+}
+
+async function boot() {
+  const params = new URLSearchParams(location.search);
+  const link = params.get('sso');
+  if (link) {
+    // drop the one-time link from the address bar and history
+    history.replaceState(null, '', location.pathname);
+    try {
+      sess = await api('session', { link });
+      localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+    } catch (e) {
+      show($('msg'), e.message, 'err');
+    }
+  }
+  sess = sess || loadSession();
+  if (!sess) { $('needLogin').classList.remove('hidden'); return; }
+  wire();
+  await loadPrinters();
+}
+
+async function call(action, body = {}) {
+  try {
+    return await api(action, { session: sess.session, ...body });
+  } catch (e) {
+    if (e.status === 401) {
+      localStorage.removeItem(SESSION_KEY);
+      ['printCard', 'adminCard', 'checkinCard'].forEach((id) => $(id).classList.add('hidden'));
+      $('needLogin').classList.remove('hidden');
+    }
+    throw e;
+  }
+}
+
+function setWho(here) {
+  $('who').textContent = `${sess.staff.n}${here ? ' · 📍 ' + here : ''}`;
+  $('btnBranch').classList.toggle('hidden', !here || sess.staff.role === 'ADMIN');
+}
+
+/** "Which branch are you at today?" Home unit needs no code; any other branch needs the code on its PC screen. */
+function showCheckin(units) {
+  $('printCard').classList.add('hidden');
+  $('checkinCard').classList.remove('hidden');
+  const sel = $('ciUnit');
+  sel.replaceChildren(...units.map((u) => {
+    const o = document.createElement('option');
+    o.value = u;
+    o.textContent = u === sess.staff.unit ? `${u} (สาขาของฉันใน JT)` : u;
+    return o;
+  }));
+  if (units.includes(sess.staff.unit)) sel.value = sess.staff.unit;
+  $('ciNone').classList.toggle('hidden', units.length > 0);
+  syncCode();
+}
+
+function syncCode() {
+  const home = $('ciUnit').value === sess.staff.unit;
+  $('ciCodeBox').classList.toggle('hidden', home);
+  $('ciCode').required = !home;
+}
+
+async function loadPrinters() {
+  const r = await call('printers');
+  today = r.today;
+  if (r.needCheckin) { setWho(''); showCheckin(r.units); return; }
+  $('checkinCard').classList.add('hidden');
+  $('printCard').classList.remove('hidden');
+  if (sess.staff.role === 'ADMIN') $('adminCard').classList.remove('hidden');
+  setWho(r.here);
+  printers = r.printers;
+  const sel = $('printer');
+  sel.replaceChildren(...printers.map((p) => {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = `${p.online ? '🟢' : '⚪'} ${p.unit} · ${p.name}`;
+    return o;
+  }));
+  const last = localStorage.getItem(LAST_PRINTER_KEY);
+  if (printers.some((p) => p.id === last)) sel.value = last;
+  $('noPrinter').classList.toggle('hidden', printers.length > 0);
+  $('btnPrint').disabled = printers.length === 0;
+  if (sess.staff.role === 'ADMIN') drawPrinterList();
+  preview();
+}
+
+const checked = (box) => [...$(box).querySelectorAll('input:checked')].map((i) => i.value);
+
+function readLabel() {
+  return {
+    patient: $('patient').value, qty: $('qty').value, drug: $('drug').value, indication: $('indication').value,
+    take: $('take').value, takeUnit: $('takeUnit').value, perDay: $('perDay').value, meal: checked('meal'),
+    everyHrs: $('everyHrs').value, times: checked('times'), note: $('note').value,
+    pharmacist: $('pharmacist').value, exp: $('exp').value, date: today,
+  };
+}
+
+function currentPrinter() {
+  return printers.find((p) => p.id === $('printer').value) || { label_w_mm: 80, label_h_mm: 80 };
+}
+
+function preview() {
+  $('everyBox').classList.toggle('hidden', !checked('meal').includes('every'));
+  $('preview').replaceChildren(renderLabel(document, currentPrinter(), readLabel()));
+}
+
+async function waitJob(id) {
+  const m = $('jobMsg');
+  for (let i = 0; i < 30; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    let j;
+    try { j = await call('job', { id }); } catch { continue; }
+    if (j.status === 'done') return show(m, `✅ พิมพ์แล้ว (งาน #${id})`, 'ok');
+    if (j.status === 'failed') return show(m, `❌ คอมพิมพ์ไม่สำเร็จ: ${j.error || ''}`, 'err');
+    show(m, j.status === 'sent' ? '⏳ คอมรับงานแล้ว กำลังพิมพ์…' : '⏳ รอคอมหน้าร้านรับงาน…', 'info');
+  }
+  show(m, 'คอมหน้าร้านยังไม่รับงาน ตรวจว่าเปิดหน้า "เครื่องพิมพ์ฉลาก" ไว้และต่ออินเทอร์เน็ตอยู่', 'err');
+}
+
+function wire() {
+  $('ciUnit').addEventListener('change', syncCode);
+  $('checkinForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      const r = await call('checkin', { unit: $('ciUnit').value, code: $('ciCode').value });
+      sess = { ...sess, session: r.session, staff: r.staff, expiresAt: r.expiresAt };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+      $('ciCode').value = '';
+      show($('ciMsg'), '');
+      await loadPrinters();
+    } catch (e) {
+      show($('ciMsg'), e.message, 'err');
+    }
+  });
+  $('btnBranch').addEventListener('click', async () => {
+    try { showCheckin((await call('printers')).units); } catch (e) { show($('msg'), e.message, 'err'); }
+  });
+  $('form').addEventListener('input', preview);
+  $('printer').addEventListener('change', () => { localStorage.setItem(LAST_PRINTER_KEY, $('printer').value); preview(); });
+  $('form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = $('btnPrint');
+    btn.disabled = true;
+    show($('jobMsg'), 'กำลังส่งงาน…', 'info');
+    try {
+      const r = await call('print', { printerId: $('printer').value, label: readLabel(), copies: Number($('copies').value) || 1 });
+      localStorage.setItem(LAST_PRINTER_KEY, $('printer').value);
+      await waitJob(r.id);
+    } catch (e) {
+      show($('jobMsg'), e.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('btnClear').addEventListener('click', () => {
+    ['patient', 'qty', 'drug', 'indication', 'take', 'perDay', 'everyHrs', 'note', 'exp'].forEach((id) => ($(id).value = ''));
+    document.querySelectorAll('#meal input, #times input').forEach((i) => (i.checked = false));
+    $('copies').value = 1;
+    show($('jobMsg'), '');
+    preview();
+  });
+
+  $('pairForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    try {
+      if (editId) {
+        await call('printer.update', { id: editId, ...printerFields() });
+        show($('pairMsg'), '✅ บันทึกการแก้ไขแล้ว', 'ok');
+        setEdit(null);
+      } else {
+        const r = await call('pair.approve', { code: $('pCode').value, unit: $('pUnit').value, ...printerFields() });
+        show($('pairMsg'), `✅ จับคู่ "${r.printer.name}" ของ ${r.printer.unit} แล้ว`, 'ok');
+        $('pCode').value = '';
+      }
+      await loadPrinters();
+    } catch (e) {
+      show($('pairMsg'), e.message, 'err');
+    }
+  });
+  $('btnCancelEdit').addEventListener('click', () => setEdit(null));
+}
+
+let editId = null;
+/** The pair form doubles as the edit form for an existing printer. */
+function setEdit(p) {
+  editId = p ? p.id : null;
+  $('pairTitle').textContent = p ? `แก้ไข ${p.unit} · ${p.name}` : 'จับคู่คอมหน้าร้าน';
+  $('pairOnly').classList.toggle('hidden', !!p);
+  $('pCode').required = !p;
+  $('pUnit').required = !p;
+  $('btnPair').textContent = p ? 'บันทึกการแก้ไข' : 'จับคู่';
+  $('btnCancelEdit').classList.toggle('hidden', !p);
+  if (p) {
+    $('pName').value = p.name; $('pHead').value = p.header_name; $('pAddr').value = p.header_addr;
+    $('pPhone').value = p.header_phone; $('pW').value = p.label_w_mm; $('pH').value = p.label_h_mm;
+    $('pairForm').scrollIntoView({ behavior: 'smooth' });
+  }
+}
+
+function printerFields() {
+  return {
+    name: $('pName').value, header_name: $('pHead').value, header_addr: $('pAddr').value, header_phone: $('pPhone').value,
+    label_w_mm: Number($('pW').value), label_h_mm: Number($('pH').value),
+  };
+}
+
+function drawPrinterList() {
+  const rows = printers.map((p) => {
+    const tr = document.createElement('tr');
+    const info = document.createElement('td');
+    const dot = document.createElement('span');
+    dot.className = 'dot' + (p.online ? ' on' : '');
+    info.append(dot, `${p.unit} · ${p.name}`, document.createElement('br'),
+      `${p.header_name || '(ไม่มีหัวฉลาก)'} · ${p.label_w_mm}×${p.label_h_mm} มม.`);
+    const act = document.createElement('td');
+    const edit = document.createElement('button');
+    edit.className = 'sec';
+    edit.textContent = 'แก้หัวฉลาก';
+    edit.onclick = () => setEdit(p);
+    const del = document.createElement('button');
+    del.className = 'danger';
+    del.textContent = 'ยกเลิก';
+    del.onclick = async () => {
+      if (!confirm(`ยกเลิกเครื่อง "${p.unit} · ${p.name}" ?\nคอมเครื่องนั้นจะรับงานไม่ได้อีก จนกว่าจะจับคู่ใหม่`)) return;
+      try { await call('printer.revoke', { id: p.id }); await loadPrinters(); } catch (e) { alert(e.message); }
+    };
+    act.append(edit, ' ', del);
+    tr.append(info, act);
+    return tr;
+  });
+  $('printerList').replaceChildren(...rows);
+}
+
+boot().catch((e) => show($('msg'), e.message, 'err'));

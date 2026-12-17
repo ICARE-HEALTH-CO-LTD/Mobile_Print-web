@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://zuyqwkjvjuwykrdhzhwq.supabase.co; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>พิมพ์ฉลากยาจากมือถือ</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="bar"><h1>🖨️ พิมพ์ฉลากยา</h1><small id="who"></small><button id="btnBranch" class="sec hidden" style="padding:6px 10px;font-size:13px">เปลี่ยนสาขา</button></header>
+<main>
+  <div id="msg" class="msg hidden"></div>
+
+  <section id="needLogin" class="card hidden">
+    <h2>กรุณาเข้าใช้งานผ่าน Job Tracker</h2>
+    <p>เปิดเมนู "พิมพ์ฉลากจากมือถือ" ใน Job Tracker เพื่อเข้าสู่ระบบ</p>
+  </section>
+
+  <section id="checkinCard" class="card hidden">
+    <h2>วันนี้คุณอยู่สาขาไหน</h2>
+    <form id="checkinForm" autocomplete="off">
+      <label class="f" for="ciUnit">สาขา</label>
+      <select id="ciUnit"></select>
+      <div id="ciNone" class="msg info hidden">ยังไม่มีสาขาไหนจับคู่เครื่องพิมพ์ไว้</div>
+      <div id="ciCodeBox">
+        <label class="f" for="ciCode">รหัส 4 หลักบนจอคอมหน้าร้านของสาขานี้</label>
+        <input id="ciCode" maxlength="5" inputmode="numeric" pattern="[0-9 ]*" placeholder="เช่น 4821">
+      </div>
+      <div class="row" style="margin-top:12px"><button type="submit">ยืนยันสาขา</button></div>
+      <div id="ciMsg" class="msg hidden"></div>
+    </form>
+  </section>
+
+  <section id="printCard" class="card hidden">
+    <label class="f" for="printer">เครื่องพิมพ์</label>
+    <select id="printer"></select>
+    <div id="noPrinter" class="msg info hidden">ยังไม่มีเครื่องพิมพ์ของสาขานี้ ให้ผู้ดูแลระบบจับคู่คอมหน้าร้านก่อน</div>
+
+    <form id="form" autocomplete="off">
+      <div class="grid2">
+        <div><label class="f" for="patient">ชื่อผู้ป่วย</label><input id="patient" maxlength="60"></div>
+        <div><label class="f" for="qty">จำนวน</label><input id="qty" maxlength="20"></div>
+      </div>
+      <label class="f" for="drug">ชื่อยา *</label><input id="drug" maxlength="80" required>
+      <label class="f" for="indication">ข้อบ่งใช้</label><input id="indication" maxlength="80">
+      <div class="grid2">
+        <div><label class="f" for="take">ครั้งละ</label><input id="take" maxlength="10" inputmode="decimal"></div>
+        <div><label class="f" for="takeUnit">หน่วย</label>
+          <select id="takeUnit">
+            <option>เม็ด / TABLET</option><option>แคปซูล / CAPSULE</option><option>ช้อนชา / TSP</option>
+            <option>ช้อนโต๊ะ / TBSP</option><option>มล. / ML</option><option>ซอง / SACHET</option><option>หยด / DROP</option>
+          </select></div>
+      </div>
+      <label class="f" for="perDay">วันละ (ครั้ง)</label><input id="perDay" maxlength="5" inputmode="numeric">
+      <label class="f">เวลาอาหาร</label>
+      <div class="chips" id="meal">
+        <label><input type="checkbox" value="before">ก่อนอาหาร</label>
+        <label><input type="checkbox" value="after">หลังอาหาร</label>
+        <label><input type="checkbox" value="every">ทุก…ชั่วโมง</label>
+        <label><input type="checkbox" value="prn">เมื่อมีอาการ</label>
+      </div>
+      <div id="everyBox" class="hidden"><label class="f" for="everyHrs">ทุกกี่ชั่วโมง</label><input id="everyHrs" maxlength="5" inputmode="numeric"></div>
+      <label class="f">ช่วงเวลา</label>
+      <div class="chips" id="times">
+        <label><input type="checkbox" value="morning">เช้า</label>
+        <label><input type="checkbox" value="noon">กลางวัน</label>
+        <label><input type="checkbox" value="evening">เย็น</label>
+        <label><input type="checkbox" value="bed">ก่อนนอน</label>
+      </div>
+      <label class="f" for="note">หมายเหตุ</label><input id="note" maxlength="120">
+      <div class="grid2">
+        <div><label class="f" for="pharmacist">เภสัชกรผู้จ่ายยา</label><input id="pharmacist" maxlength="60"></div>
+        <div><label class="f" for="exp">วันหมดอายุ</label><input id="exp" maxlength="20" placeholder="เช่น 05/2569"></div>
+      </div>
+      <label class="f" for="copies">จำนวนดวง</label><input id="copies" type="number" min="1" max="20" value="1">
+
+      <label class="f">ตัวอย่างฉลาก</label>
+      <div class="preview" id="preview"></div>
+      <div class="row" style="margin-top:12px">
+        <button id="btnPrint" type="submit">🖨️ สั่งพิมพ์</button>
+        <button id="btnClear" type="button" class="sec">ล้างข้อมูลผู้ป่วย</button>
+      </div>
+      <div id="jobMsg" class="msg hidden"></div>
+    </form>
+  </section>
+
+  <section id="adminCard" class="card hidden">
+    <h2>ผู้ดูแลระบบ: <span id="pairTitle">จับคู่คอมหน้าร้าน</span></h2>
+    <p style="font-size:14px">ที่คอมหน้าร้านเปิดหน้า "เครื่องพิมพ์ฉลาก" จะเห็นรหัส 8 ตัว ให้กรอกรหัสนั้นที่นี่</p>
+    <form id="pairForm" autocomplete="off">
+      <div class="grid2" id="pairOnly">
+        <div><label class="f" for="pCode">รหัสจากคอม</label><input id="pCode" maxlength="9" required style="text-transform:uppercase"></div>
+        <div><label class="f" for="pUnit">รหัสสาขา</label><input id="pUnit" maxlength="20" required placeholder="เช่น PM017" style="text-transform:uppercase"></div>
+      </div>
+      <div id="printerFields">
+        <label class="f" for="pName">ชื่อเครื่อง</label><input id="pName" maxlength="60" required value="TSC หน้าร้าน">
+        <label class="f" for="pHead">หัวฉลาก (ชื่อร้าน/สาขา)</label><input id="pHead" maxlength="80" placeholder="Pharmax สาขา ...">
+        <label class="f" for="pAddr">ที่อยู่</label><input id="pAddr" maxlength="160">
+        <label class="f" for="pPhone">โทรศัพท์</label><input id="pPhone" maxlength="30">
+        <div class="grid2">
+          <div><label class="f" for="pW">กว้าง (มม.)</label><input id="pW" type="number" min="30" max="120" value="80"></div>
+          <div><label class="f" for="pH">สูง (มม.)</label><input id="pH" type="number" min="20" max="200" value="80"></div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px"><button id="btnPair" type="submit">จับคู่</button><button id="btnCancelEdit" type="button" class="sec hidden">ยกเลิกการแก้ไข</button></div>
+      <div id="pairMsg" class="msg hidden"></div>
+    </form>
+    <h2 style="margin-top:16px">เครื่องพิมพ์ทั้งหมด</h2>
+    <table class="list"><tbody id="printerList"></tbody></table>
+  </section>
+</main>
+</body>
+</html>

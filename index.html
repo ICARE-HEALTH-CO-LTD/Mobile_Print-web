@@ -10,7 +10,11 @@
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header class="bar"><h1>🖨️ พิมพ์ฉลากยา</h1><small id="who"></small><button id="btnBranch" class="sec hidden" style="padding:6px 10px;font-size:13px">เปลี่ยนสาขา</button></header>
+<header class="bar">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><h1>พิมพ์ฉลากยา</h1></div>
+  <small id="who"></small>
+  <button id="btnBranch" class="ghost hidden" type="button">เปลี่ยนสาขา</button>
+</header>
 <main>
   <div id="msg" class="msg hidden"></div>
 
@@ -27,23 +31,25 @@
       <div id="ciNone" class="msg info hidden">ยังไม่มีสาขาไหนจับคู่เครื่องพิมพ์ไว้</div>
       <div id="ciCodeBox">
         <label class="f" for="ciCode">รหัส 4 หลักบนจอคอมหน้าร้านของสาขานี้</label>
-        <input id="ciCode" maxlength="5" inputmode="numeric" pattern="[0-9 ]*" placeholder="เช่น 4821">
+        <input id="ciCode" class="code-in" maxlength="5" inputmode="numeric" pattern="[0-9 ]*" placeholder="เช่น 4821">
       </div>
-      <div class="row" style="margin-top:12px"><button type="submit">ยืนยันสาขา</button></div>
+      <div class="row" style="margin-top:16px"><button type="submit" class="wide">ยืนยันสาขา</button></div>
       <div id="ciMsg" class="msg hidden"></div>
     </form>
   </section>
 
-  <section id="printCard" class="card hidden">
-    <label class="f" for="printer">เครื่องพิมพ์</label>
-    <select id="printer"></select>
+  <section id="printCard" class="hidden">
+    <div class="printer-pick">
+      <label for="printer">เครื่องพิมพ์</label>
+      <select id="printer"></select>
+    </div>
     <div id="noPrinter" class="msg info hidden">ยังไม่มีเครื่องพิมพ์ของสาขานี้ ให้ผู้ดูแลระบบจับคู่คอมหน้าร้านก่อน</div>
 
     <div id="photoMsg" class="msg hidden"></div>
     <div id="photoCard" class="photo-card hidden">
       <div class="photo-head">
         <h2>รายการจากรูปถ่าย</h2>
-        <button id="btnPhotoClose" type="button" class="sec">ปิดรายการ</button>
+        <button id="btnPhotoClose" type="button" class="ghost">ปิดรายการ</button>
       </div>
       <div id="photoRows" class="photo-rows"></div>
       <div class="photo-foot">
@@ -54,16 +60,12 @@
     </div>
 
     <form id="form" autocomplete="off">
-      <div class="grid2">
-        <div><label class="f" for="patient">ชื่อผู้ป่วย</label><input id="patient" maxlength="60"></div>
-        <div><label class="f" for="qty">จำนวน</label><input id="qty" maxlength="20"></div>
-      </div>
       <div class="search-box">
-        <label class="f" for="itemSearch">ค้นหายา (รหัส / บาร์โค้ด / ชื่อยา / ตัวยาสามัญ)</label>
-        <div class="search-row">
-          <input id="itemSearch" type="search" maxlength="40" placeholder="เช่น 1103166, 885..., Nitrofurantoin">
-          <button id="btnScan" type="button" class="sec hidden">สแกนบาร์โค้ด</button>
-          <button id="btnPhoto" type="button" class="sec">📷 ถ่ายรูปหลายกล่อง</button>
+        <label class="f" for="itemSearch">ค้นหายา</label>
+        <div class="search-field">
+          <input id="itemSearch" type="search" maxlength="40" placeholder="รหัส บาร์โค้ด ชื่อยา ตัวยาสามัญ">
+          <button id="btnScan" type="button" class="icon-btn hidden" aria-label="สแกนบาร์โค้ด" title="สแกนบาร์โค้ด"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M8 9v6M11 9v6M14 9v6M17 9v6"/></svg></button>
+          <button id="btnPhoto" type="button" class="icon-btn" aria-label="ถ่ายรูปหลายกล่อง" title="ถ่ายรูปหลายกล่อง"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
           <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
         </div>
         <div id="scanBox" class="scan-box hidden">
@@ -73,32 +75,47 @@
         <div id="searchMsg" class="search-msg hidden"></div>
         <ul id="searchList" class="search-list hidden" aria-label="ผลการค้นหายา"></ul>
       </div>
-      <label class="f" for="drug">ชื่อยา *</label><input id="drug" maxlength="80" required>
-      <label class="f" for="indication">ข้อบ่งใช้</label><input id="indication" maxlength="80">
-      <div class="grid2">
-        <div><label class="f" for="take">ครั้งละ</label><input id="take" maxlength="20"></div>
+
+      <div class="drug-block">
+        <label class="f" for="drug">ชื่อยา *</label><input id="drug" class="drug-in" maxlength="80" required placeholder="เลือกจากผลค้นหา หรือพิมพ์ชื่อยา">
+      </div>
+
+      <fieldset class="organizer-wrap">
+        <legend class="f">ช่วงเวลา</legend>
+        <div class="organizer" id="times">
+          <label class="slot s-m"><input type="checkbox" value="morning"><span class="lid"></span><b>เช้า</b><small>MORNING</small></label>
+          <label class="slot s-n"><input type="checkbox" value="noon"><span class="lid"></span><b>กลางวัน</b><small>NOON</small></label>
+          <label class="slot s-e"><input type="checkbox" value="evening"><span class="lid"></span><b>เย็น</b><small>DINNER</small></label>
+          <label class="slot s-b"><input type="checkbox" value="bed"><span class="lid"></span><b>ก่อนนอน</b><small>BEDTIME</small></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="tiles-wrap">
+        <legend class="f">เวลาอาหาร</legend>
+        <div class="tiles" id="meal">
+          <label><input type="checkbox" value="before"><span>ก่อนอาหาร</span></label>
+          <label><input type="checkbox" value="after"><span>หลังอาหาร</span></label>
+          <label><input type="checkbox" value="every"><span>ทุก…ชั่วโมง</span></label>
+          <label><input type="checkbox" value="prn"><span>เมื่อมีอาการ</span></label>
+        </div>
+      </fieldset>
+      <div id="everyBox" class="hidden"><label class="f" for="everyHrs">ทุกกี่ชั่วโมง</label><input id="everyHrs" maxlength="10" placeholder="เช่น 4-6"></div>
+
+      <div class="dose">
+        <div><label class="f" for="take">ครั้งละ</label><input id="take" class="num-in" maxlength="20"></div>
         <div><label class="f" for="takeUnit">หน่วย</label>
           <select id="takeUnit">
             <option value="">(ไม่ระบุหน่วย)</option>
             <option selected>เม็ด / TABLET</option><option>แคปซูล / CAPSULE</option><option>ช้อนชา / TSP</option>
             <option>ช้อนโต๊ะ / TBSP</option><option>มล. / ML</option><option>ซอง / SACHET</option><option>หยด / DROP</option>
           </select></div>
+        <div><label class="f" for="perDay">วันละ (ครั้ง)</label><input id="perDay" class="num-in" maxlength="5" inputmode="numeric"></div>
       </div>
-      <label class="f" for="perDay">วันละ (ครั้ง)</label><input id="perDay" maxlength="5" inputmode="numeric">
-      <label class="f">เวลาอาหาร</label>
-      <div class="chips" id="meal">
-        <label><input type="checkbox" value="before">ก่อนอาหาร</label>
-        <label><input type="checkbox" value="after">หลังอาหาร</label>
-        <label><input type="checkbox" value="every">ทุก…ชั่วโมง</label>
-        <label><input type="checkbox" value="prn">เมื่อมีอาการ</label>
-      </div>
-      <div id="everyBox" class="hidden"><label class="f" for="everyHrs">ทุกกี่ชั่วโมง</label><input id="everyHrs" maxlength="10" placeholder="เช่น 4-6"></div>
-      <label class="f">ช่วงเวลา</label>
-      <div class="chips" id="times">
-        <label><input type="checkbox" value="morning">เช้า</label>
-        <label><input type="checkbox" value="noon">กลางวัน</label>
-        <label><input type="checkbox" value="evening">เย็น</label>
-        <label><input type="checkbox" value="bed">ก่อนนอน</label>
+      <label class="f" for="indication">ข้อบ่งใช้</label><input id="indication" maxlength="80">
+
+      <div class="grid2">
+        <div><label class="f" for="patient">ชื่อผู้ป่วย</label><input id="patient" maxlength="60"></div>
+        <div><label class="f" for="qty">จำนวน</label><input id="qty" maxlength="20"></div>
       </div>
       <label class="f" for="note">หมายเหตุ</label><input id="note" maxlength="120">
       <label class="f" for="note2">หมายเหตุ 2</label><input id="note2" maxlength="60">
@@ -106,15 +123,16 @@
         <div><label class="f" for="pharmacist">เภสัชกรผู้จ่ายยา</label><input id="pharmacist" maxlength="60"></div>
         <div><label class="f" for="exp">วันหมดอายุ</label><input id="exp" maxlength="20" placeholder="เช่น 05/2569"></div>
       </div>
-      <label class="f" for="copies">จำนวนดวง</label><input id="copies" type="number" min="1" max="20" value="1">
 
-      <label class="f">ตัวอย่างฉลาก</label>
+      <div class="preview-head"><span class="f">ตัวอย่างฉลาก</span><button id="btnClear" type="button" class="ghost">ล้างข้อมูลผู้ป่วย</button></div>
       <div class="preview" id="preview"></div>
-      <div class="row" style="margin-top:12px">
-        <button id="btnPrint" type="submit">🖨️ สั่งพิมพ์</button>
-        <button id="btnClear" type="button" class="sec">ล้างข้อมูลผู้ป่วย</button>
-      </div>
       <div id="jobMsg" class="msg hidden"></div>
+
+      <div class="printbar">
+        <a href="#preview" class="icon-btn thumb" aria-label="ดูตัวอย่างฉลาก" title="ดูตัวอย่างฉลาก"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8 8h8M8 11.5h8M8 15h5"/></svg><span class="echo" aria-hidden="true"><i class="e-m"></i><i class="e-n"></i><i class="e-e"></i><i class="e-b"></i></span></a>
+        <label class="copies" for="copies"><span>ดวง</span><input id="copies" type="number" min="1" max="20" value="1"></label>
+        <button id="btnPrint" type="submit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><path d="M7 14h10v6H7z"/></svg><span>พิมพ์ฉลาก</span></button>
+      </div>
     </form>
   </section>
 

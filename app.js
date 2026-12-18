@@ -61,7 +61,7 @@ async function call(action, body = {}, opts) {
 }
 
 function setWho(here) {
-  $('who').textContent = `${sess.staff.n}${here ? ' · 📍 ' + here : ''}`;
+  $('who').textContent = `${sess.staff.n}${here ? ' · สาขา ' + here : ''}`;
   $('btnBranch').classList.toggle('hidden', !here || sess.staff.role === 'ADMIN');
 }
 
@@ -101,7 +101,7 @@ async function loadPrinters() {
   sel.replaceChildren(...printers.map((p) => {
     const o = document.createElement('option');
     o.value = p.id;
-    o.textContent = `${p.online ? '🟢' : '⚪'} ${p.unit} · ${p.name}`;
+    o.textContent = `${p.unit} · ${p.name} · ${p.online ? 'ออนไลน์' : 'ออฟไลน์'}`;
     return o;
   }));
   const last = localStorage.getItem(LAST_PRINTER_KEY);
@@ -551,9 +551,9 @@ async function waitJob(id) {
     await new Promise((r) => setTimeout(r, 2000));
     let j;
     try { j = await call('job', { id }); } catch { continue; }
-    if (j.status === 'done') return show(m, `✅ พิมพ์แล้ว (งาน #${id})`, 'ok');
-    if (j.status === 'failed') return show(m, `❌ คอมพิมพ์ไม่สำเร็จ: ${j.error || ''}`, 'err');
-    show(m, j.status === 'sent' ? '⏳ คอมรับงานแล้ว กำลังพิมพ์…' : '⏳ รอคอมหน้าร้านรับงาน…', 'info');
+    if (j.status === 'done') return show(m, `พิมพ์แล้ว (งาน #${id})`, 'ok');
+    if (j.status === 'failed') return show(m, `คอมพิมพ์ไม่สำเร็จ: ${j.error || ''}`, 'err');
+    show(m, j.status === 'sent' ? 'คอมรับงานแล้ว กำลังพิมพ์…' : 'รอคอมหน้าร้านรับงาน…', 'info');
   }
   show(m, 'คอมหน้าร้านยังไม่รับงาน ตรวจว่าเปิดหน้า "เครื่องพิมพ์ฉลาก" ไว้และต่ออินเทอร์เน็ตอยู่', 'err');
 }
@@ -660,11 +660,11 @@ function wire() {
     try {
       if (editId) {
         await call('printer.update', { id: editId, ...printerFields() });
-        show($('pairMsg'), '✅ บันทึกการแก้ไขแล้ว', 'ok');
+        show($('pairMsg'), 'บันทึกการแก้ไขแล้ว', 'ok');
         setEdit(null);
       } else {
         const r = await call('pair.approve', { code: $('pCode').value, unit: $('pUnit').value, ...printerFields() });
-        show($('pairMsg'), `✅ จับคู่ "${r.printer.name}" ของ ${r.printer.unit} แล้ว`, 'ok');
+        show($('pairMsg'), `จับคู่ "${r.printer.name}" ของ ${r.printer.unit} แล้ว`, 'ok');
         $('pCode').value = '';
       }
       await loadPrinters();

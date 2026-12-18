@@ -7,17 +7,21 @@
 .lb-head { border-bottom: 0.3mm solid #000; padding-bottom: 0.6mm; }
 .lb-shop { font-weight: bold; font-size: 8.5pt; }
 .lb-addr { font-size: 6pt; }
+.lb-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.75em; padding-top: 0.6em; font-size: 8.5pt; }
 .lb-row { display: flex; align-items: baseline; gap: 1mm; }
 .lb-cap { white-space: nowrap; font-weight: bold; }
-.lb-val { flex: 1; min-width: 4mm; border-bottom: 0.2mm dotted #000; padding: 0 0.5mm; overflow-wrap: anywhere; }
+.lb-val { flex: 1; min-width: 4mm; border-bottom: 0.2mm dotted #000; padding: 0 0.5mm; overflow-wrap: break-word; }
 .lb-short { flex: 0 0 12mm; }
-.lb-num { flex: 0 0 9mm; text-align: center; font-size: 9pt; font-weight: bold; }
-.lb-drug .lb-val { font-size: 9pt; font-weight: bold; }
-.lb-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 0 1.5mm; font-size: 6.6pt; }
+.lb-num { white-space: nowrap; flex: 0 1 auto; min-width: 12mm; padding: 0 1.2mm; text-align: center; font-weight: bold; }
+/* medicine name gets its own full-width line so long names wrap between words, not inside them */
+.lb-stack { flex-direction: column; align-items: stretch; gap: 0.1em; }
+.lb-stack .lb-val { text-align: center; }
+.lb-flow { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3em 1em; }
 .lb-chk { display: flex; gap: 0.8mm; align-items: baseline; }
-.lb-chk:not(.on) span:last-child { text-decoration: line-through; color: #444; }
-.lb-box { font-size: 8.5pt; line-height: 1; }
-.lb-note .lb-val { min-height: 6mm; }
+.lb-box { font-size: 1.2em; line-height: 1; }
+.lb-note2 .lb-val { padding-left: 1mm; }
+.lb-tel { font-size: 6.5pt; flex-wrap: wrap; justify-content: space-between; }
+.lb-tel .lb-val { flex: 0 0 auto; white-space: nowrap; }
 
 /* ---------- app screens ---------- */
 * { box-sizing: border-box; }
@@ -51,6 +55,19 @@ table.list { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.list td { padding: 6px 4px; border-top: 1px solid #eee; vertical-align: top; }
 .bigcode { font: bold 44px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 6px; text-align: center; padding: 12px; background: #fff7ef; border: 2px dashed #F28120; border-radius: 10px; }
 .log { font: 13px/1.5 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; background: #fafafa; padding: 6px; border-radius: 6px; }
+.search-box { margin: 8px 0 4px; }
+.search-row { display: flex; gap: 8px; align-items: stretch; }
+.search-row input { flex: 1; min-width: 0; }
+.search-row button { flex: 0 0 auto; white-space: nowrap; min-height: 44px; padding: 8px 12px; font-size: 14px; }
+.scan-box { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #c8cbe0; border-radius: 8px; background: #f4f5f9; }
+.scan-box video { width: 100%; max-height: 220px; border-radius: 6px; background: #1d2340; object-fit: cover; }
+.search-msg { font-size: 13px; color: #555; margin-top: 4px; }
+.search-list { list-style: none; margin: 6px 0 0; padding: 0; border: 1px solid #c8cbe0; border-radius: 8px; max-height: 260px; overflow: auto; background: #fff; }
+.search-list li + li { border-top: 1px solid #eee; }
+.search-item { width: 100%; min-height: 44px; text-align: left; background: #fff; color: #1d2340; border-radius: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.search-item:hover, .search-item:focus-visible { background: #eef0fb; outline: none; }
+.search-name { font-weight: 600; }
+.search-code { font-size: 12px; color: #555; }
 
 /* hub: only the label pages go to the printer */
 #printArea { position: absolute; left: -10000px; top: 0; }

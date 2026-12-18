@@ -44,13 +44,27 @@
         <div><label class="f" for="patient">ชื่อผู้ป่วย</label><input id="patient" maxlength="60"></div>
         <div><label class="f" for="qty">จำนวน</label><input id="qty" maxlength="20"></div>
       </div>
+      <div class="search-box">
+        <label class="f" for="itemSearch">ค้นหายา (รหัส / บาร์โค้ด / ชื่อยา / ตัวยาสามัญ)</label>
+        <div class="search-row">
+          <input id="itemSearch" type="search" maxlength="40" placeholder="เช่น 1103166, 885..., Nitrofurantoin">
+          <button id="btnScan" type="button" class="sec hidden">สแกนบาร์โค้ด</button>
+        </div>
+        <div id="scanBox" class="scan-box hidden">
+          <video id="scanVideo" playsinline muted></video>
+          <button id="btnScanStop" type="button" class="sec">ปิดกล้อง</button>
+        </div>
+        <div id="searchMsg" class="search-msg hidden"></div>
+        <ul id="searchList" class="search-list hidden" aria-label="ผลการค้นหายา"></ul>
+      </div>
       <label class="f" for="drug">ชื่อยา *</label><input id="drug" maxlength="80" required>
       <label class="f" for="indication">ข้อบ่งใช้</label><input id="indication" maxlength="80">
       <div class="grid2">
-        <div><label class="f" for="take">ครั้งละ</label><input id="take" maxlength="10" inputmode="decimal"></div>
+        <div><label class="f" for="take">ครั้งละ</label><input id="take" maxlength="20"></div>
         <div><label class="f" for="takeUnit">หน่วย</label>
           <select id="takeUnit">
-            <option>เม็ด / TABLET</option><option>แคปซูล / CAPSULE</option><option>ช้อนชา / TSP</option>
+            <option value="">(ไม่ระบุหน่วย)</option>
+            <option selected>เม็ด / TABLET</option><option>แคปซูล / CAPSULE</option><option>ช้อนชา / TSP</option>
             <option>ช้อนโต๊ะ / TBSP</option><option>มล. / ML</option><option>ซอง / SACHET</option><option>หยด / DROP</option>
           </select></div>
       </div>
@@ -62,7 +76,7 @@
         <label><input type="checkbox" value="every">ทุก…ชั่วโมง</label>
         <label><input type="checkbox" value="prn">เมื่อมีอาการ</label>
       </div>
-      <div id="everyBox" class="hidden"><label class="f" for="everyHrs">ทุกกี่ชั่วโมง</label><input id="everyHrs" maxlength="5" inputmode="numeric"></div>
+      <div id="everyBox" class="hidden"><label class="f" for="everyHrs">ทุกกี่ชั่วโมง</label><input id="everyHrs" maxlength="10" placeholder="เช่น 4-6"></div>
       <label class="f">ช่วงเวลา</label>
       <div class="chips" id="times">
         <label><input type="checkbox" value="morning">เช้า</label>
@@ -71,6 +85,7 @@
         <label><input type="checkbox" value="bed">ก่อนนอน</label>
       </div>
       <label class="f" for="note">หมายเหตุ</label><input id="note" maxlength="120">
+      <label class="f" for="note2">หมายเหตุ 2</label><input id="note2" maxlength="60">
       <div class="grid2">
         <div><label class="f" for="pharmacist">เภสัชกรผู้จ่ายยา</label><input id="pharmacist" maxlength="60"></div>
         <div><label class="f" for="exp">วันหมดอายุ</label><input id="exp" maxlength="20" placeholder="เช่น 05/2569"></div>

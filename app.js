@@ -1,5 +1,6 @@
 import { api, show } from './api.js';
-import { renderLabel } from './label.js';
+import { itemToLabel } from './item.js';
+import { fitLabel, renderLabel } from './label.js';
 
 const SESSION_KEY = 'prn-session-v1';
 const LAST_PRINTER_KEY = 'prn-last-printer';
@@ -8,6 +9,10 @@ const $ = (id) => document.getElementById(id);
 let sess = null; // { session, staff, expiresAt }
 let printers = [];
 let today = '';
+let searchTimer = null;
+let searchSeq = 0;
+let scanStream = null;
+let scanTimer = null;
 
 function loadSession() {
   try {
@@ -41,6 +46,7 @@ async function call(action, body = {}) {
     return await api(action, { session: sess.session, ...body });
   } catch (e) {
     if (e.status === 401) {
+      stopScan();
       localStorage.removeItem(SESSION_KEY);
       ['printCard', 'adminCard', 'checkinCard'].forEach((id) => $(id).classList.add('hidden'));
       $('needLogin').classList.remove('hidden');
@@ -56,6 +62,7 @@ function setWho(here) {
 
 /** "Which branch are you at today?" Home unit needs no code; any other branch needs the code on its PC screen. */
 function showCheckin(units) {
+  stopScan();
   $('printCard').classList.add('hidden');
   $('checkinCard').classList.remove('hidden');
   const sel = $('ciUnit');
@@ -106,9 +113,155 @@ function readLabel() {
   return {
     patient: $('patient').value, qty: $('qty').value, drug: $('drug').value, indication: $('indication').value,
     take: $('take').value, takeUnit: $('takeUnit').value, perDay: $('perDay').value, meal: checked('meal'),
-    everyHrs: $('everyHrs').value, times: checked('times'), note: $('note').value,
+    everyHrs: $('everyHrs').value, times: checked('times'), note: $('note').value, note2: $('note2').value,
     pharmacist: $('pharmacist').value, exp: $('exp').value, date: today,
   };
+}
+
+function setSearchMsg(text) {
+  const el = $('searchMsg');
+  el.textContent = text;
+  el.classList.toggle('hidden', !text);
+}
+
+function hideSearch() {
+  $('searchList').replaceChildren();
+  $('searchList').classList.add('hidden');
+  setSearchMsg('');
+}
+
+function setTakeUnit(unit) {
+  const sel = $('takeUnit');
+  sel.querySelectorAll('option[data-nav="1"]').forEach((o) => o.remove());
+  if (unit && ![...sel.options].some((o) => o.value === unit)) {
+    const o = document.createElement('option');
+    o.value = unit;
+    o.textContent = unit;
+    o.dataset.nav = '1';
+    sel.append(o);
+  }
+  sel.value = unit;
+}
+
+/** Fills only drug and dosage fields from a NAV item, leaving patient/qty/pharmacist/exp untouched. */
+function applyItem(item) {
+  const l = itemToLabel(item);
+  $('drug').value = l.drug;
+  $('indication').value = l.indication;
+  $('take').value = l.take;
+  setTakeUnit(l.takeUnit);
+  $('perDay').value = l.perDay;
+  $('everyHrs').value = l.everyHrs;
+  $('note').value = l.note;
+  $('note2').value = l.note2;
+  document.querySelectorAll('#meal input').forEach((i) => { i.checked = l.meal.includes(i.value); });
+  document.querySelectorAll('#times input').forEach((i) => { i.checked = l.times.includes(i.value); });
+  $('searchList').replaceChildren();
+  $('searchList').classList.add('hidden');
+  setSearchMsg(`ดึงข้อมูล ${item.item_no} · ${l.drug}`);
+  preview();
+}
+
+function showResults(items) {
+  const list = $('searchList');
+  const rows = items.map((item) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'search-item';
+    const name = document.createElement('span');
+    name.className = 'search-name';
+    name.textContent = String(item.name || '').trim().replace(/\s+/g, ' ');
+    const meta = document.createElement('span');
+    meta.className = 'search-code';
+    const gen = Array.isArray(item.generics) && item.generics.length ? ` · ${item.generics.join(', ')}` : '';
+    meta.textContent = item.item_no + gen;
+    btn.append(name, meta);
+    btn.addEventListener('click', () => applyItem(item));
+    li.append(btn);
+    return li;
+  });
+  list.replaceChildren(...rows);
+  list.classList.remove('hidden');
+  setSearchMsg(`พบ ${items.length} รายการ (แตะเพื่อเลือก)`);
+}
+
+async function runSearch(raw) {
+  const q = String(raw || '').trim();
+  if (!q) { hideSearch(); return; }
+  const seq = ++searchSeq;
+  $('searchList').classList.add('hidden');
+  setSearchMsg('กำลังค้นหา…');
+  try {
+    const r = await call('items.search', { q });
+    if (seq !== searchSeq) return;
+    const items = Array.isArray(r.items) ? r.items : [];
+    if (items.length === 0) {
+      $('searchList').replaceChildren();
+      $('searchList').classList.add('hidden');
+      setSearchMsg('ไม่พบรายการยาที่ตรงกัน');
+    } else if (items.length === 1) {
+      applyItem(items[0]);
+    } else {
+      showResults(items);
+    }
+  } catch (e) {
+    if (seq !== searchSeq) return;
+    $('searchList').classList.add('hidden');
+    setSearchMsg(e.message || 'ค้นหาไม่สำเร็จ');
+  }
+}
+
+function stopScan() {
+  clearTimeout(scanTimer);
+  scanTimer = null;
+  if (scanStream) {
+    scanStream.getTracks().forEach((t) => t.stop());
+    scanStream = null;
+  }
+  const v = $('scanVideo');
+  if (v) v.srcObject = null;
+  const box = $('scanBox');
+  if (box) box.classList.add('hidden');
+}
+
+async function startScan() {
+  if (scanStream) { stopScan(); return; }
+  // shortcut: no zxing fallback in phase 1, add it when branch phones without BarcodeDetector need scanning
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  let detector;
+  try {
+    detector = new window.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'] });
+  } catch {
+    detector = new window.BarcodeDetector();
+  }
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    const video = $('scanVideo');
+    video.srcObject = scanStream;
+    $('scanBox').classList.remove('hidden');
+    await video.play();
+    const tick = async () => {
+      if (!scanStream) return;
+      try {
+        if (video.readyState >= 2) {
+          const found = await detector.detect(video);
+          const code = found && found[0] && found[0].rawValue ? String(found[0].rawValue).trim() : '';
+          if (code) {
+            stopScan();
+            $('itemSearch').value = code;
+            runSearch(code);
+            return;
+          }
+        }
+      } catch { /* ignore transient frame read errors */ }
+      scanTimer = setTimeout(tick, 150);
+    };
+    tick();
+  } catch {
+    stopScan();
+    setSearchMsg('เปิดกล้องไม่ได้ กรุณาอนุญาตการใช้กล้อง');
+  }
 }
 
 function currentPrinter() {
@@ -117,7 +270,9 @@ function currentPrinter() {
 
 function preview() {
   $('everyBox').classList.toggle('hidden', !checked('meal').includes('every'));
-  $('preview').replaceChildren(renderLabel(document, currentPrinter(), readLabel()));
+  const page = renderLabel(document, currentPrinter(), readLabel());
+  $('preview').replaceChildren(page);
+  fitLabel(page);
 }
 
 async function waitJob(id) {
@@ -151,7 +306,37 @@ function wire() {
   $('btnBranch').addEventListener('click', async () => {
     try { showCheckin((await call('printers')).units); } catch (e) { show($('msg'), e.message, 'err'); }
   });
-  $('form').addEventListener('input', preview);
+  $('form').addEventListener('input', (ev) => {
+    if (ev.target && ev.target.id === 'itemSearch') return;
+    preview();
+  });
+  $('itemSearch').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    const q = $('itemSearch').value.trim();
+    if (q.length < 2) {
+      searchSeq++;
+      hideSearch();
+      return;
+    }
+    searchTimer = setTimeout(() => runSearch(q), 300);
+  });
+  $('itemSearch').addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      clearTimeout(searchTimer);
+      const q = $('itemSearch').value.trim();
+      if (q) runSearch(q);
+    } else if (ev.key === 'Escape') {
+      hideSearch();
+    }
+  });
+  if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    $('btnScan').classList.remove('hidden');
+    $('btnScan').addEventListener('click', startScan);
+    $('btnScanStop').addEventListener('click', stopScan);
+    window.addEventListener('pagehide', stopScan);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); });
+  }
   $('printer').addEventListener('change', () => { localStorage.setItem(LAST_PRINTER_KEY, $('printer').value); preview(); });
   $('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -169,9 +354,12 @@ function wire() {
     }
   });
   $('btnClear').addEventListener('click', () => {
-    ['patient', 'qty', 'drug', 'indication', 'take', 'perDay', 'everyHrs', 'note', 'exp'].forEach((id) => ($(id).value = ''));
+    stopScan();
+    ['patient', 'qty', 'itemSearch', 'drug', 'indication', 'take', 'perDay', 'everyHrs', 'note', 'note2', 'exp'].forEach((id) => ($(id).value = ''));
+    setTakeUnit('เม็ด / TABLET');
     document.querySelectorAll('#meal input, #times input').forEach((i) => (i.checked = false));
     $('copies').value = 1;
+    hideSearch();
     show($('jobMsg'), '');
     preview();
   });

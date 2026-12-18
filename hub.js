@@ -1,7 +1,7 @@
 // Branch PC hub: holds a device token, listens for a Realtime doorbell, pulls jobs from prn-api and prints them.
 // Labels are drawn with textContent (label.js); nothing from the network is inserted as HTML.
 import { api, show } from './api.js';
-import { pageRule, renderLabel } from './label.js';
+import { fitLabel, pageRule, renderLabel } from './label.js';
 
 const DEVICE_KEY = 'prn-hub-device-v1';
 const FALLBACK_POLL_MS = 15 * 60 * 1000; // doorbell can be missed; keeps Edge Function calls ~100/day per PC
@@ -182,6 +182,7 @@ async function printPages(label, copies) {
   area.replaceChildren(...pages);
   // wait for Thai fonts so the first label is not printed with a fallback font
   if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
+  pages.forEach(fitLabel); // after fonts: text size depends on the real Thai font metrics
   window.print(); // silent with Chrome --kiosk-printing; otherwise the print dialog opens
   area.replaceChildren();
 }

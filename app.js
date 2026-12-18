@@ -1,6 +1,7 @@
 import { api, show } from './api.js';
 import { itemToLabel } from './item.js';
 import { fitLabel, renderLabel } from './label.js';
+import { batchJobs, deviceBarcodes, photoRowsFrom, resizeToJpeg } from './photo.js';
 
 const SESSION_KEY = 'prn-session-v1';
 const LAST_PRINTER_KEY = 'prn-last-printer';
@@ -13,6 +14,8 @@ let searchTimer = null;
 let searchSeq = 0;
 let scanStream = null;
 let scanTimer = null;
+let photoRows = [];
+let photoBusy = false;
 
 function loadSession() {
   try {
@@ -41,12 +44,14 @@ async function boot() {
   await loadPrinters();
 }
 
-async function call(action, body = {}) {
+async function call(action, body = {}, opts) {
   try {
-    return await api(action, { session: sess.session, ...body });
+    return await api(action, { session: sess.session, ...body }, opts);
   } catch (e) {
     if (e.status === 401) {
       stopScan();
+      photoRows = [];
+      renderPhotoRows();
       localStorage.removeItem(SESSION_KEY);
       ['printCard', 'adminCard', 'checkinCard'].forEach((id) => $(id).classList.add('hidden'));
       $('needLogin').classList.remove('hidden');
@@ -103,6 +108,7 @@ async function loadPrinters() {
   if (printers.some((p) => p.id === last)) sel.value = last;
   $('noPrinter').classList.toggle('hidden', printers.length > 0);
   $('btnPrint').disabled = printers.length === 0;
+  syncPhotoFooter();
   if (sess.staff.role === 'ADMIN') drawPrinterList();
   preview();
 }
@@ -264,6 +270,243 @@ async function startScan() {
   }
 }
 
+function cleanItemName(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ');
+}
+
+function batchBase() {
+  return {
+    date: today,
+    pharmacist: $('pharmacist').value,
+    exp: $('exp').value,
+  };
+}
+
+function syncPhotoFooter() {
+  const card = $('photoCard');
+  if (!card) return;
+  const active = photoRows.filter((r) => !r.removed);
+  if (active.length === 0) {
+    card.classList.add('hidden');
+    return;
+  }
+  card.classList.remove('hidden');
+  const res = batchJobs(photoRows, batchBase());
+  $('btnPrintAll').textContent = `พิมพ์ทั้งหมด (${active.length} ใบ)`;
+  $('btnPrintAll').disabled = photoBusy || printers.length === 0 || Boolean(res.error);
+  $('photoHint').textContent = printers.length === 0
+    ? 'ยังไม่มีเครื่องพิมพ์ของสาขานี้'
+    : (res.error || 'พร้อมส่งพิมพ์ทุกรายการ');
+}
+
+function renderPhotoRows() {
+  const box = $('photoRows');
+  if (!box) return;
+  const active = photoRows.filter((r) => !r.removed);
+  const nodes = active.map((row) => {
+    const card = document.createElement('div');
+    card.className = 'photo-row' + (row.confirmed && row.item ? ' ok' : '');
+
+    const readEl = document.createElement('div');
+    readEl.className = 'photo-read';
+    readEl.textContent = (row.source === 'barcode' ? 'บาร์โค้ด: ' : 'อ่านจากรูป: ') + row.read;
+
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', 'เลือกรายการยา');
+    if (row.candidates.length === 0) {
+      const emptyOpt = document.createElement('option');
+      emptyOpt.value = '';
+      emptyOpt.textContent = 'ไม่พบรายการยา — พิมพ์ค้นหาด้านล่าง';
+      sel.append(emptyOpt);
+    } else {
+      row.candidates.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c.item_no;
+        opt.textContent = `${cleanItemName(c.name)} · ${c.item_no}`;
+        sel.append(opt);
+      });
+      if (row.item) sel.value = row.item.item_no;
+    }
+
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'photo-search';
+    const searchInp = document.createElement('input');
+    searchInp.type = 'search';
+    searchInp.maxLength = 40;
+    searchInp.placeholder = 'ค้นหายาแทน (ชื่อ / รหัส / บาร์โค้ด)';
+    searchInp.value = row.searchQuery || '';
+    const searchBtn = document.createElement('button');
+    searchBtn.type = 'button';
+    searchBtn.className = 'sec';
+    searchBtn.textContent = 'ค้นหา';
+    searchWrap.append(searchInp, searchBtn);
+
+    const searchNote = document.createElement('div');
+    searchNote.className = 'search-msg' + (row.searchNote ? '' : ' hidden');
+    searchNote.textContent = row.searchNote || '';
+
+    const ctrl = document.createElement('div');
+    ctrl.className = 'photo-ctrl';
+
+    const copiesLbl = document.createElement('label');
+    copiesLbl.className = 'photo-copies';
+    const copiesInp = document.createElement('input');
+    copiesInp.type = 'number';
+    copiesInp.min = '1';
+    copiesInp.max = '20';
+    copiesInp.value = String(row.copies);
+    copiesLbl.append('จำนวนดวง', copiesInp);
+
+    const confirmLbl = document.createElement('label');
+    confirmLbl.className = 'photo-confirm' + (row.item ? '' : ' disabled');
+    const confirmChk = document.createElement('input');
+    confirmChk.type = 'checkbox';
+    confirmChk.disabled = !row.item;
+    confirmChk.checked = Boolean(row.item && row.confirmed);
+    confirmLbl.append(confirmChk, 'ยืนยัน');
+
+    const acts = document.createElement('div');
+    acts.className = 'photo-acts';
+    const btnEdit = document.createElement('button');
+    btnEdit.type = 'button';
+    btnEdit.className = 'sec';
+    btnEdit.textContent = 'แก้ไข';
+    btnEdit.disabled = !row.item;
+    const btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.className = 'danger';
+    btnDel.textContent = 'ลบ';
+    acts.append(btnEdit, btnDel);
+
+    ctrl.append(copiesLbl, confirmLbl, acts);
+
+    sel.addEventListener('change', () => {
+      row.item = row.candidates.find((c) => c.item_no === sel.value) || null;
+      row.confirmed = false;
+      confirmChk.checked = false;
+      confirmChk.disabled = !row.item;
+      confirmLbl.classList.toggle('disabled', !row.item);
+      btnEdit.disabled = !row.item;
+      card.classList.remove('ok');
+      syncPhotoFooter();
+    });
+
+    const runRowSearch = async () => {
+      const q = searchInp.value.trim();
+      row.searchQuery = q;
+      if (!q) return;
+      searchBtn.disabled = true;
+      searchNote.textContent = 'กำลังค้นหา…';
+      searchNote.classList.remove('hidden');
+      try {
+        const r = await call('items.search', { q });
+        const items = Array.isArray(r.items) ? r.items : [];
+        row.candidates = items;
+        row.item = items.length > 0 ? items[0] : null;
+        row.confirmed = false;
+        row.searchNote = items.length === 0 ? 'ไม่พบรายการยาที่ตรงกัน' : '';
+        renderPhotoRows();
+      } catch (e) {
+        row.searchNote = e.message || 'ค้นหาไม่สำเร็จ';
+        searchNote.textContent = row.searchNote;
+        searchNote.classList.remove('hidden');
+        searchBtn.disabled = false;
+      }
+    };
+    searchBtn.addEventListener('click', runRowSearch);
+    searchInp.addEventListener('input', () => { row.searchQuery = searchInp.value; });
+    searchInp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        runRowSearch();
+      }
+    });
+
+    copiesInp.addEventListener('input', () => {
+      row.copies = Number(copiesInp.value);
+      syncPhotoFooter();
+    });
+
+    confirmChk.addEventListener('change', () => {
+      row.confirmed = Boolean(row.item && confirmChk.checked);
+      card.classList.toggle('ok', row.confirmed);
+      syncPhotoFooter();
+    });
+
+    btnEdit.addEventListener('click', () => {
+      if (!row.item) return;
+      applyItem(row.item);
+      row.removed = true;
+      renderPhotoRows();
+      $('drug').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    btnDel.addEventListener('click', () => {
+      row.removed = true;
+      renderPhotoRows();
+    });
+
+    card.append(readEl, sel, searchWrap, searchNote, ctrl);
+    return card;
+  });
+  box.replaceChildren(...nodes);
+  syncPhotoFooter();
+}
+
+async function handlePhotoFile(file) {
+  stopScan();
+  photoBusy = true;
+  $('btnPhoto').disabled = true;
+  syncPhotoFooter();
+  show($('photoMsg'), 'กำลังอ่านรูป…', 'info');
+  $('photoMsg').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    const { b64, canvas } = await resizeToJpeg(file);
+    const barcodes = await deviceBarcodes(canvas);
+    const r = await call('items.photo', { image: b64, barcodes }, { path: '/photo' });
+    photoRows = photoRowsFrom(r.rows);
+    if (photoRows.length === 0) {
+      renderPhotoRows();
+      show($('photoMsg'), 'ไม่พบกล่องยาในรูป ลองถ่ายใหม่', 'err');
+    } else {
+      show($('photoMsg'), '');
+      renderPhotoRows();
+      $('photoCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  } catch (e) {
+    show($('photoMsg'), e.message || 'อ่านรูปไม่สำเร็จ ลองถ่ายใหม่', 'err');
+  } finally {
+    photoBusy = false;
+    $('btnPhoto').disabled = false;
+    $('photoInput').value = '';
+    syncPhotoFooter();
+  }
+}
+
+async function printPhotoBatch() {
+  if (photoBusy || printers.length === 0) return;
+  const res = batchJobs(photoRows, batchBase());
+  if (res.error) {
+    syncPhotoFooter();
+    return;
+  }
+  photoBusy = true;
+  syncPhotoFooter();
+  show($('photoMsg'), 'กำลังส่งพิมพ์…', 'info');
+  try {
+    await call('print.batch', { printerId: $('printer').value, jobs: res.jobs });
+    localStorage.setItem(LAST_PRINTER_KEY, $('printer').value);
+    photoRows = [];
+    renderPhotoRows();
+    show($('photoMsg'), `ส่งพิมพ์แล้ว ${res.jobs.length} ใบ`, 'ok');
+  } catch (e) {
+    show($('photoMsg'), e.message, 'err');
+  } finally {
+    photoBusy = false;
+    syncPhotoFooter();
+  }
+}
+
 function currentPrinter() {
   return printers.find((p) => p.id === $('printer').value) || { label_w_mm: 80, label_h_mm: 80 };
 }
@@ -307,7 +550,7 @@ function wire() {
     try { showCheckin((await call('printers')).units); } catch (e) { show($('msg'), e.message, 'err'); }
   });
   $('form').addEventListener('input', (ev) => {
-    if (ev.target && ev.target.id === 'itemSearch') return;
+    if (ev.target && (ev.target.id === 'itemSearch' || ev.target.id === 'photoInput')) return;
     preview();
   });
   $('itemSearch').addEventListener('input', () => {
@@ -337,6 +580,20 @@ function wire() {
     window.addEventListener('pagehide', stopScan);
     document.addEventListener('visibilitychange', () => { if (document.hidden) stopScan(); });
   }
+  $('btnPhoto').addEventListener('click', () => {
+    $('photoInput').value = '';
+    $('photoInput').click();
+  });
+  $('photoInput').addEventListener('change', () => {
+    const file = $('photoInput').files && $('photoInput').files[0];
+    if (file) handlePhotoFile(file);
+  });
+  $('btnPrintAll').addEventListener('click', printPhotoBatch);
+  $('btnPhotoClose').addEventListener('click', () => {
+    photoRows = [];
+    renderPhotoRows();
+    show($('photoMsg'), '');
+  });
   $('printer').addEventListener('change', () => { localStorage.setItem(LAST_PRINTER_KEY, $('printer').value); preview(); });
   $('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();

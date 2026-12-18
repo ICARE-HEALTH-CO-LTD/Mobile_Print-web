@@ -39,6 +39,19 @@
     <select id="printer"></select>
     <div id="noPrinter" class="msg info hidden">ยังไม่มีเครื่องพิมพ์ของสาขานี้ ให้ผู้ดูแลระบบจับคู่คอมหน้าร้านก่อน</div>
 
+    <div id="photoMsg" class="msg hidden"></div>
+    <div id="photoCard" class="photo-card hidden">
+      <div class="photo-head">
+        <h2>รายการจากรูปถ่าย</h2>
+        <button id="btnPhotoClose" type="button" class="sec">ปิดรายการ</button>
+      </div>
+      <div id="photoRows" class="photo-rows"></div>
+      <div class="photo-foot">
+        <div id="photoHint" class="search-msg"></div>
+        <button id="btnPrintAll" type="button" disabled>พิมพ์ทั้งหมด (0 ใบ)</button>
+      </div>
+    </div>
+
     <form id="form" autocomplete="off">
       <div class="grid2">
         <div><label class="f" for="patient">ชื่อผู้ป่วย</label><input id="patient" maxlength="60"></div>
@@ -49,6 +62,8 @@
         <div class="search-row">
           <input id="itemSearch" type="search" maxlength="40" placeholder="เช่น 1103166, 885..., Nitrofurantoin">
           <button id="btnScan" type="button" class="sec hidden">สแกนบาร์โค้ด</button>
+          <button id="btnPhoto" type="button" class="sec">📷 ถ่ายรูปหลายกล่อง</button>
+          <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
         </div>
         <div id="scanBox" class="scan-box hidden">
           <video id="scanVideo" playsinline muted></video>

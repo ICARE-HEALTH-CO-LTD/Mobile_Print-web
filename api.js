@@ -2,10 +2,11 @@
 export const API_URL = 'https://zuyqwkjvjuwykrdhzhwq.supabase.co/functions/v1/prn-api';
 
 /** POST {action, ...} and return the JSON body; throws Error(thai message) with .status on failure. */
-export async function api(action, body = {}) {
+export async function api(action, body = {}, opts = {}) {
+  const path = opts && typeof opts.path === 'string' ? opts.path : '';
   let res;
   try {
-    res = await fetch(API_URL, {
+    res = await fetch(API_URL + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action, ...body }),

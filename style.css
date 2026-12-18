@@ -57,8 +57,8 @@ table.list td { padding: 6px 4px; border-top: 1px solid #eee; vertical-align: to
 .bigcode { font: bold 44px/1.2 ui-monospace, Consolas, monospace; letter-spacing: 6px; text-align: center; padding: 12px; background: #fff7ef; border: 2px dashed #F28120; border-radius: 10px; }
 .log { font: 13px/1.5 ui-monospace, Consolas, monospace; max-height: 260px; overflow: auto; background: #fafafa; padding: 6px; border-radius: 6px; }
 .search-box { margin: 8px 0 4px; }
-.search-row { display: flex; gap: 8px; align-items: stretch; }
-.search-row input { flex: 1; min-width: 0; }
+.search-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.search-row input { flex: 1 1 180px; min-width: 0; }
 .search-row button { flex: 0 0 auto; white-space: nowrap; min-height: 44px; padding: 8px 12px; font-size: 14px; }
 .scan-box { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid #c8cbe0; border-radius: 8px; background: #f4f5f9; }
 .scan-box video { width: 100%; max-height: 220px; border-radius: 6px; background: #1d2340; object-fit: cover; }
@@ -69,6 +69,27 @@ table.list td { padding: 6px 4px; border-top: 1px solid #eee; vertical-align: to
 .search-item:hover, .search-item:focus-visible { background: #eef0fb; outline: none; }
 .search-name { font-weight: 600; }
 .search-code { font-size: 12px; color: #555; }
+.photo-card { margin: 10px 0; padding: 10px; border: 1px solid #c8cbe0; border-radius: 10px; background: #f8f9fc; }
+.photo-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.photo-head h2 { margin: 0; font-size: 15px; }
+.photo-head button { padding: 6px 10px; font-size: 13px; min-height: 36px; }
+.photo-rows { display: flex; flex-direction: column; gap: 8px; }
+.photo-row { background: #fff; border: 1px solid #d8dbe8; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.photo-row.ok { border-color: #27ae60; }
+.photo-read { font-size: 12px; color: #666; }
+.photo-search { display: flex; gap: 6px; }
+.photo-search input { flex: 1; min-width: 0; font-size: 14px; padding: 6px 8px; }
+.photo-search button { flex: 0 0 auto; font-size: 13px; padding: 6px 10px; min-height: 36px; }
+.photo-ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.photo-copies { display: flex; align-items: center; gap: 4px; font-size: 13px; color: #555; }
+.photo-copies input { width: 64px; font-size: 14px; padding: 5px 6px; text-align: center; }
+.photo-confirm { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 600; padding: 6px 10px; border: 1px solid #c8cbe0; border-radius: 7px; background: #fff; min-height: 38px; cursor: pointer; }
+.photo-confirm input { width: auto; }
+.photo-confirm.disabled { opacity: .5; cursor: default; }
+.photo-acts { display: flex; gap: 6px; margin-left: auto; }
+.photo-acts button { font-size: 13px; padding: 6px 10px; min-height: 38px; }
+.photo-foot { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.photo-foot button { width: 100%; }
 
 /* hub: only the label pages go to the printer */
 #printArea { position: absolute; left: -10000px; top: 0; }

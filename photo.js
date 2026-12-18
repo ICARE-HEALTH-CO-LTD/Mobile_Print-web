@@ -27,18 +27,33 @@ export function photoRowsFrom(apiRows) {
  * Every non-removed row must have a matched item and confirmed === true.
  * Shared fields (date, pharmacist, exp) come from base; patient and qty stay blank.
  */
-export function batchJobs(rows, base = {}) {
-  const active = Array.isArray(rows) ? rows.filter((r) => r && !r.removed) : [];
-  if (active.length === 0) return { error: 'ไม่มีรายการให้พิมพ์' };
-  if (active.length > MAX_BATCH) return { error: 'พิมพ์ได้ครั้งละไม่เกิน 10 ใบ' };
-
-  const shared = {
+/** The label a photo row prints: item fields plus shared date/pharmacist/exp; patient and qty stay blank. */
+export function rowLabel(item, base = {}) {
+  return {
+    ...itemToLabel(item),
     patient: '',
     qty: '',
     date: String((base && base.date) || ''),
     pharmacist: String((base && base.pharmacist) || ''),
     exp: String((base && base.exp) || ''),
   };
+}
+
+/** Confirms every active row that has a matched item. Returns how many active rows still lack an item. */
+export function confirmAll(rows) {
+  let missing = 0;
+  for (const r of Array.isArray(rows) ? rows : []) {
+    if (!r || r.removed) continue;
+    if (r.item) r.confirmed = true;
+    else missing++;
+  }
+  return missing;
+}
+
+export function batchJobs(rows, base = {}) {
+  const active = Array.isArray(rows) ? rows.filter((r) => r && !r.removed) : [];
+  if (active.length === 0) return { error: 'ไม่มีรายการให้พิมพ์' };
+  if (active.length > MAX_BATCH) return { error: 'พิมพ์ได้ครั้งละไม่เกิน 10 ใบ' };
 
   const jobs = [];
   for (const row of active) {
@@ -49,14 +64,11 @@ export function batchJobs(rows, base = {}) {
     if (!Number.isInteger(copies) || copies < 1 || copies > 20) {
       return { error: 'จำนวนดวงต้องอยู่ระหว่าง 1 ถึง 20' };
     }
-    const mapped = itemToLabel(row.item);
-    if (!mapped.drug) {
+    const label = rowLabel(row.item, base);
+    if (!label.drug) {
       return { error: 'ยืนยันให้ครบทุกแถวก่อนพิมพ์' };
     }
-    jobs.push({
-      label: { ...mapped, ...shared },
-      copies,
-    });
+    jobs.push({ label, copies });
   }
   return { jobs };
 }

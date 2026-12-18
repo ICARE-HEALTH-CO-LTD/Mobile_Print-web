@@ -88,6 +88,14 @@ table.list td { padding: 6px 4px; border-top: 1px solid #eee; vertical-align: to
 .photo-confirm.disabled { opacity: .5; cursor: default; }
 .photo-acts { display: flex; gap: 6px; margin-left: auto; }
 .photo-acts button { font-size: 13px; padding: 6px 10px; min-height: 38px; }
+.photo-preview { padding: 6px; }
+.photo-preview .lb-page { zoom: 1; }
+/* Tablet / landscape: label beside the row controls, so more rows fit on screen. */
+@media (min-width: 700px) {
+  .photo-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-content: start; }
+  .photo-row > * { grid-column: 1; }
+  .photo-row > .photo-preview { grid-column: 2; grid-row: 1 / span 6; align-self: start; }
+}
 .photo-foot { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
 .photo-foot button { width: 100%; }
 

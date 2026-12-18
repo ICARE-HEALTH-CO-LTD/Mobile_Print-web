@@ -1,7 +1,7 @@
 import { api, show } from './api.js';
 import { itemToLabel } from './item.js';
 import { fitLabel, renderLabel } from './label.js';
-import { batchJobs, deviceBarcodes, photoRowsFrom, resizeToJpeg } from './photo.js';
+import { batchJobs, confirmAll, deviceBarcodes, photoRowsFrom, resizeToJpeg, rowLabel } from './photo.js';
 
 const SESSION_KEY = 'prn-session-v1';
 const LAST_PRINTER_KEY = 'prn-last-printer';
@@ -292,6 +292,9 @@ function syncPhotoFooter() {
   }
   card.classList.remove('hidden');
   const res = batchJobs(photoRows, batchBase());
+  const toConfirm = active.filter((r) => r.item && !r.confirmed).length;
+  $('btnConfirmAll').textContent = toConfirm > 0 ? `ยืนยันทั้งหมด (${toConfirm} รายการ)` : 'ยืนยันครบแล้ว';
+  $('btnConfirmAll').disabled = photoBusy || toConfirm === 0;
   $('btnPrintAll').textContent = `พิมพ์ทั้งหมด (${active.length} ใบ)`;
   $('btnPrintAll').disabled = photoBusy || printers.length === 0 || Boolean(res.error);
   $('photoHint').textContent = printers.length === 0
@@ -380,6 +383,10 @@ function renderPhotoRows() {
 
     ctrl.append(copiesLbl, confirmLbl, acts);
 
+    const prev = document.createElement('div');
+    prev.className = 'preview photo-preview';
+    drawRowPreview(prev, row);
+
     sel.addEventListener('change', () => {
       row.item = row.candidates.find((c) => c.item_no === sel.value) || null;
       row.confirmed = false;
@@ -388,6 +395,7 @@ function renderPhotoRows() {
       confirmLbl.classList.toggle('disabled', !row.item);
       btnEdit.disabled = !row.item;
       card.classList.remove('ok');
+      drawRowPreview(prev, row);
       syncPhotoFooter();
     });
 
@@ -443,14 +451,29 @@ function renderPhotoRows() {
 
     btnDel.addEventListener('click', () => {
       row.removed = true;
+      show($('photoMsg'), '');
       renderPhotoRows();
     });
 
-    card.append(readEl, sel, searchWrap, searchNote, ctrl);
+    card.append(readEl, sel, searchWrap, searchNote, prev, ctrl);
     return card;
   });
   box.replaceChildren(...nodes);
+  box.querySelectorAll('.photo-preview .lb-page').forEach((pg) => fitLabel(pg));
   syncPhotoFooter();
+}
+
+/** Shows the exact label this row will print, so the pharmacist can check it before confirming. */
+function drawRowPreview(el, row) {
+  if (!row.item) {
+    el.replaceChildren();
+    el.classList.add('hidden');
+    return;
+  }
+  el.classList.remove('hidden');
+  const page = renderLabel(document, currentPrinter(), rowLabel(row.item, batchBase()));
+  el.replaceChildren(page);
+  if (el.isConnected) fitLabel(page);
 }
 
 async function handlePhotoFile(file) {
@@ -507,6 +530,10 @@ async function printPhotoBatch() {
   }
 }
 
+function refreshRowPreviews() {
+  if (photoRows.some((r) => !r.removed)) renderPhotoRows();
+}
+
 function currentPrinter() {
   return printers.find((p) => p.id === $('printer').value) || { label_w_mm: 80, label_h_mm: 80 };
 }
@@ -552,6 +579,7 @@ function wire() {
   $('form').addEventListener('input', (ev) => {
     if (ev.target && (ev.target.id === 'itemSearch' || ev.target.id === 'photoInput')) return;
     preview();
+    if (['date', 'pharmacist', 'exp'].includes(ev.target && ev.target.id)) refreshRowPreviews();
   });
   $('itemSearch').addEventListener('input', () => {
     clearTimeout(searchTimer);
@@ -589,12 +617,17 @@ function wire() {
     if (file) handlePhotoFile(file);
   });
   $('btnPrintAll').addEventListener('click', printPhotoBatch);
+  $('btnConfirmAll').addEventListener('click', () => {
+    const missing = confirmAll(photoRows);
+    renderPhotoRows();
+    show($('photoMsg'), missing > 0 ? `ยังมี ${missing} แถวที่ไม่พบรายการยา ให้ค้นหาหรือลบก่อน` : '', 'err');
+  });
   $('btnPhotoClose').addEventListener('click', () => {
     photoRows = [];
     renderPhotoRows();
     show($('photoMsg'), '');
   });
-  $('printer').addEventListener('change', () => { localStorage.setItem(LAST_PRINTER_KEY, $('printer').value); preview(); });
+  $('printer').addEventListener('change', () => { localStorage.setItem(LAST_PRINTER_KEY, $('printer').value); preview(); refreshRowPreviews(); });
   $('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const btn = $('btnPrint');

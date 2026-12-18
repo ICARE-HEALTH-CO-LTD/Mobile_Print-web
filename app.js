@@ -617,6 +617,7 @@ function wire() {
     if (file) handlePhotoFile(file);
   });
   $('btnPrintAll').addEventListener('click', printPhotoBatch);
+  $('btnPhotoReport').addEventListener('click', loadPhotoReport);
   $('btnConfirmAll').addEventListener('click', () => {
     const missing = confirmAll(photoRows);
     renderPhotoRows();
@@ -696,6 +697,41 @@ function printerFields() {
     name: $('pName').value, header_name: $('pHead').value, header_addr: $('pAddr').value, header_phone: $('pPhone').value,
     label_w_mm: Number($('pW').value), label_h_mm: Number($('pH').value),
   };
+}
+
+async function loadPhotoReport() {
+  const btn = $('btnPhotoReport');
+  btn.disabled = true;
+  show($('reportMsg'), 'กำลังโหลด…', 'info');
+  try {
+    const { rows } = await call('report.photos');
+    const n = (v) => Number(v || 0).toLocaleString('th-TH');
+    const tr = (cells, cls) => {
+      const r = document.createElement('tr');
+      if (cls) r.className = cls;
+      cells.forEach((c) => { const td = document.createElement('td'); td.textContent = c; r.append(td); });
+      return r;
+    };
+    const out = [];
+    let month = '';
+    const flush = (m) => {
+      const mine = rows.filter((x) => x.month === m);
+      const sum = (k) => mine.reduce((a, x) => a + x[k], 0);
+      out.push(tr([m, `รวม ${mine.length} สาขา`, n(sum('photos')), n(sum('failed')),
+        `${n(sum('tokens_in'))} / ${n(sum('tokens_out'))}`], 'total'));
+    };
+    for (const x of rows) {
+      if (x.month !== month) { month = x.month; flush(month); }
+      out.push(tr(['', x.unit, n(x.photos), n(x.failed), `${n(x.tokens_in)} / ${n(x.tokens_out)}`]));
+    }
+    $('photoReport').querySelector('tbody').replaceChildren(...out);
+    $('photoReport').classList.toggle('hidden', rows.length === 0);
+    show($('reportMsg'), rows.length === 0 ? 'ยังไม่มีการใช้ AI อ่านรูปใน 3 เดือนนี้' : '', 'info');
+  } catch (e) {
+    show($('reportMsg'), e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function drawPrinterList() {

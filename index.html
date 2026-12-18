@@ -141,6 +141,13 @@
     </form>
     <h2 style="margin-top:16px">เครื่องพิมพ์ทั้งหมด</h2>
     <table class="list"><tbody id="printerList"></tbody></table>
+    <h2 style="margin-top:16px">การใช้ AI อ่านรูป (3 เดือนล่าสุด)</h2>
+    <button id="btnPhotoReport" type="button" class="sec">ดูรายงาน</button>
+    <div id="reportMsg" class="msg hidden"></div>
+    <table class="list report hidden" id="photoReport">
+      <thead><tr><th>เดือน</th><th>สาขา</th><th>รูป</th><th>ไม่สำเร็จ</th><th>token เข้า / ออก</th></tr></thead>
+      <tbody></tbody>
+    </table>
   </section>
 </main>
 </body>

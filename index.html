@@ -21,6 +21,20 @@
   <section id="needLogin" class="card hidden">
     <h2>กรุณาเข้าใช้งานผ่าน Job Tracker</h2>
     <p>เปิดเมนู "พิมพ์ฉลากจากมือถือ" ใน Job Tracker เพื่อเข้าสู่ระบบ</p>
+    <p>เภสัช part-time: สแกน QR บนจอคอมหน้าร้าน</p>
+  </section>
+
+  <section id="guestCard" class="card hidden">
+    <h2>เข้าใช้งานสำหรับเภสัช part-time</h2>
+    <form id="guestForm" autocomplete="off" novalidate>
+      <label class="f" for="gCode">รหัสสาขาวันนี้ (4 หลักบนจอคอมหน้าร้าน)</label>
+      <input id="gCode" class="code-in" maxlength="5" inputmode="numeric" pattern="[0-9 ]*" placeholder="เช่น 4821" required>
+      <label class="f" for="gPayroll">รหัสเงินเดือน (9 หลัก)</label>
+      <input id="gPayroll" inputmode="numeric" maxlength="9" pattern="[0-9]{9}" placeholder="ตัวเลข 9 หลัก" required>
+      <p style="font-size:14px">ใช้งานได้ 10 ชั่วโมง พิมพ์ได้เฉพาะสาขานี้</p>
+      <div class="row" style="margin-top:16px"><button id="btnGuest" type="submit" class="wide">เข้าใช้งาน</button></div>
+      <div id="gMsg" class="msg hidden"></div>
+    </form>
   </section>
 
   <section id="checkinCard" class="card hidden">

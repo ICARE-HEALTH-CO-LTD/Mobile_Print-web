@@ -1,4 +1,5 @@
 import { api, show } from './api.js';
+import { validPayroll } from './guest.js';
 import { itemToLabel } from './item.js';
 import { fitLabel, renderLabel } from './label.js';
 import { batchJobs, confirmAll, deviceBarcodes, photoRowsFrom, resizeToJpeg, rowLabel } from './photo.js';
@@ -16,6 +17,7 @@ let scanStream = null;
 let scanTimer = null;
 let photoRows = [];
 let photoBusy = false;
+let wired = false;
 
 function loadSession() {
   try {
@@ -26,6 +28,14 @@ function loadSession() {
 
 async function boot() {
   const params = new URLSearchParams(location.search);
+  const pt = params.get('pt');
+  if (pt) {
+    history.replaceState(null, '', location.pathname);
+    localStorage.removeItem(SESSION_KEY);
+    sess = null;
+    showGuest(pt);
+    return;
+  }
   const link = params.get('sso');
   if (link) {
     // drop the one-time link from the address bar and history
@@ -44,6 +54,34 @@ async function boot() {
   await loadPrinters();
 }
 
+function showGuest(qr) {
+  $('guestCard').classList.remove('hidden');
+  $('guestForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const payroll = $('gPayroll').value;
+    if (!validPayroll(payroll)) {
+      show($('gMsg'), 'รหัสเงินเดือนต้องเป็นตัวเลข 9 หลัก', 'err');
+      return;
+    }
+    const btn = $('btnGuest');
+    btn.disabled = true;
+    show($('gMsg'), 'กำลังเข้าสู่ระบบ…', 'info');
+    try {
+      sess = await api('guest.start', { qr, code: $('gCode').value, payroll });
+      localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+      wire();
+      await loadPrinters();
+      $('gCode').value = '';
+      $('gPayroll').value = '';
+      show($('gMsg'), '');
+    } catch (e) {
+      show($('gMsg'), e.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
 async function call(action, body = {}, opts) {
   try {
     return await api(action, { session: sess.session, ...body }, opts);
@@ -53,14 +91,27 @@ async function call(action, body = {}, opts) {
       photoRows = [];
       renderPhotoRows();
       localStorage.removeItem(SESSION_KEY);
-      ['printCard', 'adminCard', 'checkinCard'].forEach((id) => $(id).classList.add('hidden'));
+      ['printCard', 'adminCard', 'checkinCard', 'guestCard'].forEach((id) => $(id).classList.add('hidden'));
+      $('who').textContent = '';
+      $('btnBranch').classList.add('hidden');
       $('needLogin').classList.remove('hidden');
     }
     throw e;
   }
 }
 
+function bkkTime(ms) {
+  const d = new Date(Number(ms) + 7 * 3600 * 1000);
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`;
+}
+
 function setWho(here) {
+  if (sess.staff.pt) {
+    const unit = here || sess.staff.unit;
+    $('who').textContent = `${sess.staff.n} · สาขา ${unit} · ใช้ได้ถึง ${bkkTime(sess.expiresAt)}`;
+    $('btnBranch').classList.add('hidden');
+    return;
+  }
   $('who').textContent = `${sess.staff.n}${here ? ' · สาขา ' + here : ''}`;
   $('btnBranch').classList.toggle('hidden', !here || sess.staff.role === 'ADMIN');
 }
@@ -93,6 +144,7 @@ async function loadPrinters() {
   today = r.today;
   if (r.needCheckin) { setWho(''); showCheckin(r.units); return; }
   $('checkinCard').classList.add('hidden');
+  $('guestCard').classList.add('hidden');
   $('printCard').classList.remove('hidden');
   if (sess.staff.role === 'ADMIN') $('adminCard').classList.remove('hidden');
   setWho(r.here);
@@ -559,6 +611,8 @@ async function waitJob(id) {
 }
 
 function wire() {
+  if (wired) return;
+  wired = true;
   $('ciUnit').addEventListener('change', syncCode);
   $('checkinForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();

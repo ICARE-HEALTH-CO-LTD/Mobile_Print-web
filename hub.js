@@ -2,6 +2,7 @@
 // Labels are drawn with textContent (label.js); nothing from the network is inserted as HTML.
 import { api, show } from './api.js';
 import { fitLabel, pageRule, renderLabel } from './label.js';
+import { qrBucket, qrToken, sha256Hex } from './qrtoken.js';
 
 const DEVICE_KEY = 'prn-hub-device-v1';
 const FALLBACK_POLL_MS = 15 * 60 * 1000; // doorbell can be missed; keeps Edge Function calls ~100/day per PC
@@ -15,6 +16,9 @@ let lastReply = 0;
 let polling = false;
 let pollAgain = false;
 let pendingTimer = null;
+let deviceHash = null;
+let qrTimer = null;
+let qrLastBucket = -1;
 
 // Only problems show on the counter screen (never patient names); every job is kept in prn_jobs.
 function log(text, problem = false) {
@@ -30,11 +34,13 @@ function log(text, problem = false) {
 
 function screen(name) {
   ['setup', 'pending', 'active'].forEach((s) => $(s).classList.toggle('hidden', s !== name));
+  if (name !== 'active') stopQr();
 }
 
 function forget(message) {
   localStorage.removeItem(DEVICE_KEY);
   device = null;
+  deviceHash = null;
   printer = null;
   closeSocket();
   show($('msg'), message, 'err');
@@ -90,6 +96,34 @@ function setCode(code) {
   if (code) $('dayCode').textContent = code;
 }
 
+function stopQr() {
+  clearInterval(qrTimer);
+  qrTimer = null;
+  qrLastBucket = -1;
+  const box = $('ptQrBox');
+  if (box) box.classList.add('hidden');
+  const img = $('ptQr');
+  if (img) img.removeAttribute('src');
+}
+
+async function drawQr(force = false) {
+  if (!device || !printer || typeof window.qrcode !== 'function') return;
+  const bucket = qrBucket(Date.now());
+  if (!force && bucket === qrLastBucket) return;
+  const curDevice = device;
+  const curId = printer.id;
+  if (!deviceHash) deviceHash = await sha256Hex(curDevice);
+  const token = await qrToken(deviceHash, curId, bucket);
+  if (device !== curDevice || !printer || printer.id !== curId) return;
+  const url = new URL('./?pt=' + token, location.href).href;
+  const q = window.qrcode(0, 'M');
+  q.addData(url);
+  q.make();
+  $('ptQr').src = q.createDataURL(5, 2);
+  $('ptQrBox').classList.remove('hidden');
+  qrLastBucket = bucket;
+}
+
 // Poll right after Bangkok midnight so the screen shows the new day's code.
 function scheduleMidnight() {
   const bkk = Date.now() + 7 * 3600 * 1000;
@@ -99,11 +133,15 @@ function scheduleMidnight() {
 
 function activate(st) {
   printer = st.printer;
+  deviceHash = null;
   setCode(st.code);
   $('pageRule').textContent = pageRule(printer);
   $('title').textContent = `${printer.unit} · ${printer.name}`;
   $('sub').textContent = `${printer.header_name || ''} · ฉลาก ${printer.label_w_mm}×${printer.label_h_mm} มม.`;
   screen('active');
+  stopQr();
+  drawQr(true);
+  qrTimer = setInterval(() => drawQr(), 15_000);
   show($('msg'), '');
   log('พร้อมใช้งาน');
   openSocket(st.realtime);

@@ -8,6 +8,7 @@
 <title>เครื่องพิมพ์ฉลาก</title>
 <link rel="stylesheet" href="style.css">
 <style id="pageRule">@page { size: 80mm 80mm; margin: 0; }</style>
+<script src="vendor/qrcode.js"></script>
 <script type="module" src="hub.js"></script>
 </head>
 <body>
@@ -34,6 +35,10 @@
     <p style="text-align:center;margin:8px 0 2px">รหัสสาขาวันนี้ (ให้พนักงานกรอกในมือถือเมื่อมาจากสาขาอื่น)</p>
     <div class="bigcode" id="dayCode">----</div>
     <p style="text-align:center;font-size:13px;color:#666;margin-bottom:10px">เปลี่ยนรหัสอัตโนมัติทุกเที่ยงคืน</p>
+    <div id="ptQrBox" class="pt-qr-box hidden">
+      <img id="ptQr" class="pt-qr" alt="QR สำหรับเภสัช part-time">
+      <p class="pt-qr-cap">เภสัช part-time สแกน QR นี้ แล้วกรอกรหัสสาขาวันนี้</p>
+    </div>
     <div class="row">
       <button id="btnTest" class="sec">Print Test</button>
       <button id="btnPoll" class="sec">เช็กงานตอนนี้</button>

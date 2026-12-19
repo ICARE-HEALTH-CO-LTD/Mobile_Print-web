@@ -727,12 +727,31 @@ function wire() {
     }
   });
   $('btnCancelEdit').addEventListener('click', () => setEdit(null));
+  // New pairing: fill the header from MASTER_NAV as soon as a branch code is typed, unless already filled.
+  $('pUnit').addEventListener('change', () => { if (!editId && !$('pHead').value.trim()) fillFromNav(); });
+  $('btnNavStore').addEventListener('click', () => fillFromNav(true));
+}
+
+let editUnit = '';
+/** Copies name / address / phone of the branch from MASTER_NAV (prn_stores) into the header fields. */
+async function fillFromNav(manual = false) {
+  const unit = (editId ? editUnit : $('pUnit').value).trim().toUpperCase();
+  if (!unit) { if (manual) show($('pairMsg'), 'กรอกรหัสสาขาก่อน', 'err'); return; }
+  try {
+    const { store } = await call('store.get', { unit });
+    if (!store) { if (manual) show($('pairMsg'), `ไม่พบสาขา ${unit} ในข้อมูล NAV`, 'err'); return; }
+    $('pHead').value = store.name; $('pAddr').value = store.address; $('pPhone').value = store.phone;
+    show($('pairMsg'), `เติมหัวฉลากจาก NAV (${unit}) แล้ว แก้ได้ก่อนบันทึก`, 'ok');
+  } catch (e) {
+    show($('pairMsg'), e.message, 'err');
+  }
 }
 
 let editId = null;
 /** The pair form doubles as the edit form for an existing printer. */
 function setEdit(p) {
   editId = p ? p.id : null;
+  editUnit = p ? p.unit : '';
   $('pairTitle').textContent = p ? `แก้ไข ${p.unit} · ${p.name}` : 'จับคู่คอมหน้าร้าน';
   $('pairOnly').classList.toggle('hidden', !!p);
   $('pCode').required = !p;

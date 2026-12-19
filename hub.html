@@ -25,7 +25,7 @@
   <section id="pending" class="card hidden">
     <h2>แจ้งรหัสนี้ให้ผู้ดูแลระบบ</h2>
     <div class="bigcode" id="code"></div>
-    <p style="text-align:center">ใช้ได้อีก <b id="left"></b> · หน้านี้จะเปลี่ยนเองเมื่อจับคู่สำเร็จ</p>
+    <p style="text-align:center">รหัสหมดอายุใน <b id="left"></b> · จับคู่เสร็จหน้านี้จะเปลี่ยนเอง</p>
   </section>
 
   <section id="active" class="card hidden">
@@ -35,11 +35,11 @@
     <div class="bigcode" id="dayCode">----</div>
     <p style="text-align:center;font-size:13px;color:#666;margin-bottom:10px">เปลี่ยนรหัสอัตโนมัติทุกเที่ยงคืน</p>
     <div class="row">
-      <button id="btnTest" class="sec">พิมพ์ฉลากทดสอบ</button>
+      <button id="btnTest" class="sec">Print Test</button>
       <button id="btnPoll" class="sec">เช็กงานตอนนี้</button>
     </div>
-    <p style="font-size:13px;color:#666">เปิดหน้านี้ค้างไว้ อย่าปิดแท็บ งานจากมือถือจะพิมพ์ออกเครื่องที่ตั้งเป็นเครื่องหลักของ Windows</p>
-    <div class="log" id="log"></div>
+    <p style="font-size:13px;color:#666">เปิดหน้านี้ค้างไว้ อย่าปิดแท็บ งานจากมือถือจะพิมพ์ออกเครื่องพิมพ์ฉลาก (LABEL)</p>
+    <div id="problems" class="msg err problems hidden" role="status" aria-label="งานที่มีปัญหา"></div>
   </section>
 </main>
 <div id="printArea"></div>

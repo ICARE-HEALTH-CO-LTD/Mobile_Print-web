@@ -16,11 +16,16 @@ let polling = false;
 let pollAgain = false;
 let pendingTimer = null;
 
-function log(text) {
+// Only problems show on the counter screen (never patient names); every job is kept in prn_jobs.
+function log(text, problem = false) {
+  const at = new Date().toLocaleTimeString('th-TH');
+  console.info('[hub]', at, text);
+  if (!problem) return;
   const line = document.createElement('div');
-  line.textContent = new Date().toLocaleTimeString('th-TH') + '  ' + text;
-  $('log').prepend(line);
-  while ($('log').childElementCount > 200) $('log').lastChild.remove();
+  line.textContent = at + '  ' + text;
+  $('problems').prepend(line);
+  while ($('problems').childElementCount > 20) $('problems').lastChild.remove();
+  $('problems').classList.remove('hidden');
 }
 
 function screen(name) {
@@ -100,7 +105,7 @@ function activate(st) {
   $('sub').textContent = `${printer.header_name || ''} · ฉลาก ${printer.label_w_mm}×${printer.label_h_mm} มม.`;
   screen('active');
   show($('msg'), '');
-  log('พร้อมรับงาน');
+  log('พร้อมใช้งาน');
   openSocket(st.realtime);
   poll();
 }
@@ -154,7 +159,8 @@ function closeSocket() {
 }
 
 function setConn(ok) {
-  $('conn').textContent = printer ? (ok ? '🟢 เชื่อมต่อแล้ว' : '🟠 กำลังเชื่อมต่อ…') : '';
+  $('conn').textContent = printer ? (ok ? 'เชื่อมต่อแล้ว' : 'กำลังเชื่อมต่อ…') : '';
+  $('conn').dataset.state = printer ? (ok ? 'on' : 'wait') : '';
 }
 
 async function poll() {
@@ -169,7 +175,7 @@ async function poll() {
       for (const job of r.jobs) await printJob(job);
     } while (pollAgain);
   } catch (e) {
-    if (e.status !== 401) log('❌ ดึงงานไม่ได้: ' + e.message);
+    if (e.status !== 401) log('ดึงงานไม่ได้: ' + e.message, true);
   } finally {
     polling = false;
   }
@@ -192,11 +198,11 @@ async function printJob(job) {
   let error = '';
   try {
     await printPages(job.label, job.copies);
-    log(`✅ ${job.label.drug} · ${job.copies} ดวง · จาก ${job.from}`);
+    log(`พิมพ์แล้ว งาน #${job.id}`);
   } catch (e) {
     ok = false;
     error = String((e && e.message) || e).slice(0, 200);
-    log('❌ พิมพ์ไม่สำเร็จ: ' + error);
+    log(`พิมพ์ไม่สำเร็จ ${job.label.drug || ''} (งาน #${job.id} จาก ${job.from}): ${error}`, true);
   }
   try { await hubCall('hub.done', { id: job.id, ok, error }); } catch { /* status stays "sent" */ }
 }

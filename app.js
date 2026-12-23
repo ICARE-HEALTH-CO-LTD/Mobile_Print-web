@@ -1,7 +1,7 @@
 import { api, show } from './api.js';
 import { validPayroll } from './guest.js';
 import { itemToLabel } from './item.js';
-import { fitLabel, renderLabel } from './label.js';
+import { doseWarning, fitLabel, renderLabel } from './label.js';
 import { batchJobs, confirmAll, deviceBarcodes, photoRowsFrom, resizeToJpeg, rowLabel } from './photo.js';
 
 const SESSION_KEY = 'prn-session-v1';
@@ -18,6 +18,8 @@ let scanTimer = null;
 let photoRows = [];
 let photoBusy = false;
 let wired = false;
+let sending = false;
+let tooLong = false; // the previewed label is cut off even at the smallest text size
 
 function loadSession() {
   try {
@@ -94,6 +96,7 @@ async function call(action, body = {}, opts) {
       ['printCard', 'adminCard', 'checkinCard', 'guestCard'].forEach((id) => $(id).classList.add('hidden'));
       $('who').textContent = '';
       $('btnBranch').classList.add('hidden');
+      $('btnLogout').classList.add('hidden');
       $('needLogin').classList.remove('hidden');
     }
     throw e;
@@ -106,6 +109,7 @@ function bkkTime(ms) {
 }
 
 function setWho(here) {
+  $('btnLogout').classList.remove('hidden');
   if (sess.staff.pt) {
     const unit = here || sess.staff.unit;
     $('who').textContent = `${sess.staff.n} · สาขา ${unit} · ใช้ได้ถึง ${bkkTime(sess.expiresAt)}`;
@@ -159,7 +163,6 @@ async function loadPrinters() {
   const last = localStorage.getItem(LAST_PRINTER_KEY);
   if (printers.some((p) => p.id === last)) sel.value = last;
   $('noPrinter').classList.toggle('hidden', printers.length > 0);
-  $('btnPrint').disabled = printers.length === 0;
   syncPhotoFooter();
   if (sess.staff.role === 'ADMIN') drawPrinterList();
   preview();
@@ -201,10 +204,12 @@ function setTakeUnit(unit) {
   sel.value = unit;
 }
 
-/** Fills only drug and dosage fields from a NAV item, leaving patient/qty/pharmacist/exp untouched. */
+/** Fills drug and dosage fields from a NAV item. Quantity and expiry belong to the previous drug, so they are cleared. */
 function applyItem(item) {
   const l = itemToLabel(item);
   $('drug').value = l.drug;
+  $('qty').value = '';
+  $('exp').value = '';
   $('indication').value = l.indication;
   $('take').value = l.take;
   setTakeUnit(l.takeUnit);
@@ -220,7 +225,7 @@ function applyItem(item) {
   preview();
 }
 
-function showResults(items) {
+function showResults(items, more) {
   const list = $('searchList');
   const rows = items.map((item) => {
     const li = document.createElement('li');
@@ -241,7 +246,9 @@ function showResults(items) {
   });
   list.replaceChildren(...rows);
   list.classList.remove('hidden');
-  setSearchMsg(`พบ ${items.length} รายการ (แตะเพื่อเลือก)`);
+  setSearchMsg(more
+    ? `แสดง ${items.length} รายการแรก ยังมีอีก พิมพ์ความแรงหรือคำอื่นเพิ่ม เช่น "para 500"`
+    : `พบ ${items.length} รายการ (แตะเพื่อเลือก)`);
 }
 
 async function runSearch(raw) {
@@ -261,7 +268,7 @@ async function runSearch(raw) {
     } else if (items.length === 1) {
       applyItem(items[0]);
     } else {
-      showResults(items);
+      showResults(items, r.more === true);
     }
   } catch (e) {
     if (seq !== searchSeq) return;
@@ -330,7 +337,6 @@ function batchBase() {
   return {
     date: today,
     pharmacist: $('pharmacist').value,
-    exp: $('exp').value,
   };
 }
 
@@ -358,6 +364,7 @@ function renderPhotoRows() {
   const box = $('photoRows');
   if (!box) return;
   const active = photoRows.filter((r) => !r.removed);
+  const redraws = [];
   const nodes = active.map((row) => {
     const card = document.createElement('div');
     card.className = 'photo-row' + (row.confirmed && row.item ? ' ok' : '');
@@ -412,6 +419,15 @@ function renderPhotoRows() {
     copiesInp.value = String(row.copies);
     copiesLbl.append('จำนวนดวง', copiesInp);
 
+    const expLbl = document.createElement('label');
+    expLbl.className = 'photo-copies';
+    const expInp = document.createElement('input');
+    expInp.className = 'exp-in';
+    expInp.maxLength = 20;
+    expInp.placeholder = 'เช่น 05/2570';
+    expInp.value = row.exp;
+    expLbl.append('วันหมดอายุ', expInp);
+
     const confirmLbl = document.createElement('label');
     confirmLbl.className = 'photo-confirm' + (row.item ? '' : ' disabled');
     const confirmChk = document.createElement('input');
@@ -433,11 +449,13 @@ function renderPhotoRows() {
     btnDel.textContent = 'ลบ';
     acts.append(btnEdit, btnDel);
 
-    ctrl.append(copiesLbl, confirmLbl, acts);
+    ctrl.append(copiesLbl, expLbl, confirmLbl, acts);
 
     const prev = document.createElement('div');
     prev.className = 'preview photo-preview';
-    drawRowPreview(prev, row);
+    const warn = document.createElement('div');
+    const redraw = () => drawRowPreview(prev, warn, row);
+    redraws.push(redraw);
 
     sel.addEventListener('change', () => {
       row.item = row.candidates.find((c) => c.item_no === sel.value) || null;
@@ -447,7 +465,7 @@ function renderPhotoRows() {
       confirmLbl.classList.toggle('disabled', !row.item);
       btnEdit.disabled = !row.item;
       card.classList.remove('ok');
-      drawRowPreview(prev, row);
+      redraw();
       syncPhotoFooter();
     });
 
@@ -464,7 +482,8 @@ function renderPhotoRows() {
         row.candidates = items;
         row.item = items.length > 0 ? items[0] : null;
         row.confirmed = false;
-        row.searchNote = items.length === 0 ? 'ไม่พบรายการยาที่ตรงกัน' : '';
+        row.searchNote = items.length === 0 ? 'ไม่พบรายการยาที่ตรงกัน'
+          : (r.more ? 'มีมากกว่า 20 รายการ พิมพ์ความแรงหรือคำอื่นเพิ่ม' : '');
         renderPhotoRows();
       } catch (e) {
         row.searchNote = e.message || 'ค้นหาไม่สำเร็จ';
@@ -487,6 +506,12 @@ function renderPhotoRows() {
       syncPhotoFooter();
     });
 
+    expInp.addEventListener('input', () => {
+      row.exp = expInp.value;
+      redraw();
+      syncPhotoFooter();
+    });
+
     confirmChk.addEventListener('change', () => {
       row.confirmed = Boolean(row.item && confirmChk.checked);
       card.classList.toggle('ok', row.confirmed);
@@ -496,6 +521,8 @@ function renderPhotoRows() {
     btnEdit.addEventListener('click', () => {
       if (!row.item) return;
       applyItem(row.item);
+      $('exp').value = row.exp;
+      preview();
       row.removed = true;
       renderPhotoRows();
       $('drug').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -507,26 +534,34 @@ function renderPhotoRows() {
       renderPhotoRows();
     });
 
-    card.append(readEl, sel, searchWrap, searchNote, prev, ctrl);
+    card.append(readEl, sel, searchWrap, searchNote, prev, warn, ctrl);
     return card;
   });
   box.replaceChildren(...nodes);
-  box.querySelectorAll('.photo-preview .lb-page').forEach((pg) => fitLabel(pg));
+  // measure only once the card is visible: a hidden label has no size and would always seem to fit
+  $('photoCard').classList.toggle('hidden', active.length === 0);
+  redraws.forEach((redraw) => redraw());
   syncPhotoFooter();
 }
 
 /** Shows the exact label this row will print, so the pharmacist can check it before confirming. */
-function drawRowPreview(el, row) {
+function drawRowPreview(el, warn, row) {
+  row.tooLong = false;
+  show(warn, '');
   if (!row.item) {
     el.replaceChildren();
     el.classList.add('hidden');
     return;
   }
   el.classList.remove('hidden');
-  const page = renderLabel(document, currentPrinter(), rowLabel(row.item, batchBase()));
+  const label = rowLabel(row.item, batchBase(), row.exp);
+  const page = renderLabel(document, currentPrinter(), label);
   el.replaceChildren(page);
-  if (el.isConnected) fitLabel(page);
+  row.tooLong = !fitLabel(page);
+  show(warn, row.tooLong ? TOO_LONG : doseWarning(label), 'err');
 }
+
+const TOO_LONG = 'ข้อความยาวเกินฉลาก บางส่วนจะถูกตัด ลดหมายเหตุหรือข้อบ่งใช้ก่อนพิมพ์';
 
 async function handlePhotoFile(file) {
   stopScan();
@@ -569,11 +604,12 @@ async function printPhotoBatch() {
   syncPhotoFooter();
   show($('photoMsg'), 'กำลังส่งพิมพ์…', 'info');
   try {
-    await call('print.batch', { printerId: $('printer').value, jobs: res.jobs });
+    const { ids } = await call('print.batch', { printerId: $('printer').value, jobs: res.jobs });
     localStorage.setItem(LAST_PRINTER_KEY, $('printer').value);
     photoRows = [];
     renderPhotoRows();
-    show($('photoMsg'), `ส่งพิมพ์แล้ว ${res.jobs.length} ใบ`, 'ok');
+    show($('photoMsg'), '');
+    trackJobs($('photoJobs'), ids, `ฉลากจากรูป ${ids.length} รายการ`);
   } catch (e) {
     show($('photoMsg'), e.message, 'err');
   } finally {
@@ -592,22 +628,49 @@ function currentPrinter() {
 
 function preview() {
   $('everyBox').classList.toggle('hidden', !checked('meal').includes('every'));
-  const page = renderLabel(document, currentPrinter(), readLabel());
+  const label = readLabel();
+  const page = renderLabel(document, currentPrinter(), label);
   $('preview').replaceChildren(page);
-  fitLabel(page);
+  tooLong = !fitLabel(page);
+  show($('labelWarn'), tooLong ? TOO_LONG : doseWarning(label), 'err');
+  syncPrintButton();
 }
 
-async function waitJob(id) {
-  const m = $('jobMsg');
-  for (let i = 0; i < 30; i++) {
-    await new Promise((r) => setTimeout(r, 2000));
-    let j;
-    try { j = await call('job', { id }); } catch { continue; }
-    if (j.status === 'done') return show(m, `พิมพ์แล้ว (งาน #${id})`, 'ok');
-    if (j.status === 'failed') return show(m, `คอมพิมพ์ไม่สำเร็จ: ${j.error || ''}`, 'err');
-    show(m, j.status === 'sent' ? 'คอมรับงานแล้ว กำลังพิมพ์…' : 'รอคอมหน้าร้านรับงาน…', 'info');
+function syncPrintButton() {
+  $('btnPrint').disabled = sending || tooLong || printers.length === 0;
+}
+
+/** Removes result lines that are finished; failures stay until the form is cleared. */
+function clearFinished(list, failedToo = false) {
+  [...list.children].forEach((d) => { if (d.dataset.done === 'ok' || (failedToo && d.dataset.done)) d.remove(); });
+}
+
+/** Follows sent jobs to the end on their own line, so the next label can be sent meanwhile. */
+async function trackJobs(list, ids, title) {
+  clearFinished(list);
+  const line = document.createElement('div');
+  list.prepend(line);
+  const put = (text, kind) => show(line, `${title}: ${text}`, kind);
+  const finish = (text, kind) => { put(text, kind); line.dataset.done = kind; };
+  const start = Date.now();
+  const errors = [];
+  put('รอคอมหน้าร้านรับงาน…', 'info');
+  for (const id of ids) {
+    for (;;) {
+      let j = null;
+      try { j = await call('job', { id }); } catch (e) { if (e.status === 401) { line.remove(); return; } }
+      if (j && j.status === 'done') break;
+      if (j && j.status === 'failed') { errors.push(j.error || 'ไม่ทราบสาเหตุ'); break; }
+      const waited = Date.now() - start;
+      // the server cancels a job the hub has not fetched in 10 minutes, so past 12 the result is lost
+      if (waited > 12 * 60_000) { finish('ไม่ทราบผล ตรวจที่เครื่องพิมพ์ก่อนสั่งใหม่', 'err'); return; }
+      if (j && j.status === 'sent') put('คอมรับงานแล้ว กำลังพิมพ์…', 'info');
+      else if (waited > 60_000) put('คอมหน้าร้านยังไม่รับงาน ตรวจว่าเปิดหน้า "เครื่องพิมพ์ฉลาก" ไว้และต่ออินเทอร์เน็ตอยู่ ถ้าครบ 10 นาทีงานจะถูกยกเลิกเอง', 'err');
+      await new Promise((r) => setTimeout(r, waited < 60_000 ? 2000 : 15_000));
+    }
   }
-  show(m, 'คอมหน้าร้านยังไม่รับงาน ตรวจว่าเปิดหน้า "เครื่องพิมพ์ฉลาก" ไว้และต่ออินเทอร์เน็ตอยู่', 'err');
+  if (!errors.length) finish('ส่งเข้าเครื่องพิมพ์แล้ว', 'ok');
+  else finish(`ไม่ได้พิมพ์ ${errors.length} จาก ${ids.length} รายการ: ${[...new Set(errors)].join(' / ')}`, 'err');
 }
 
 function wire() {
@@ -633,7 +696,7 @@ function wire() {
   $('form').addEventListener('input', (ev) => {
     if (ev.target && (ev.target.id === 'itemSearch' || ev.target.id === 'photoInput')) return;
     preview();
-    if (['date', 'pharmacist', 'exp'].includes(ev.target && ev.target.id)) refreshRowPreviews();
+    if (ev.target && ev.target.id === 'pharmacist') refreshRowPreviews();
   });
   $('itemSearch').addEventListener('input', () => {
     clearTimeout(searchTimer);
@@ -672,6 +735,10 @@ function wire() {
   });
   $('btnPrintAll').addEventListener('click', printPhotoBatch);
   $('btnPhotoReport').addEventListener('click', loadPhotoReport);
+  $('btnLogout').addEventListener('click', () => {
+    localStorage.removeItem(SESSION_KEY);
+    location.replace(location.pathname); // reload also clears the patient form
+  });
   $('btnConfirmAll').addEventListener('click', () => {
     const missing = confirmAll(photoRows);
     renderPhotoRows();
@@ -685,17 +752,21 @@ function wire() {
   $('printer').addEventListener('change', () => { localStorage.setItem(LAST_PRINTER_KEY, $('printer').value); preview(); refreshRowPreviews(); });
   $('form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const btn = $('btnPrint');
-    btn.disabled = true;
+    if (sending || tooLong) return; // Enter in a field submits too
+    sending = true;
+    syncPrintButton();
     show($('jobMsg'), 'กำลังส่งงาน…', 'info');
     try {
-      const r = await call('print', { printerId: $('printer').value, label: readLabel(), copies: Number($('copies').value) || 1 });
+      const label = readLabel();
+      const r = await call('print', { printerId: $('printer').value, label, copies: Number($('copies').value) || 1 });
       localStorage.setItem(LAST_PRINTER_KEY, $('printer').value);
-      await waitJob(r.id);
+      show($('jobMsg'), '');
+      trackJobs($('printJobs'), [r.id], label.drug);
     } catch (e) {
       show($('jobMsg'), e.message, 'err');
     } finally {
-      btn.disabled = false;
+      sending = false;
+      syncPrintButton();
     }
   });
   $('btnClear').addEventListener('click', () => {
@@ -706,6 +777,7 @@ function wire() {
     $('copies').value = 1;
     hideSearch();
     show($('jobMsg'), '');
+    clearFinished($('printJobs'), true);
     preview();
   });
 

@@ -13,7 +13,10 @@
 <header class="bar">
   <div class="brand"><span class="mark" aria-hidden="true"></span><h1>พิมพ์ฉลากยา</h1></div>
   <small id="who"></small>
-  <button id="btnBranch" class="ghost hidden" type="button">เปลี่ยนสาขา</button>
+  <div class="bar-acts">
+    <button id="btnBranch" class="ghost hidden" type="button">เปลี่ยนสาขา</button>
+    <button id="btnLogout" class="ghost hidden" type="button">ออกจากระบบ</button>
+  </div>
 </header>
 <main>
   <div id="msg" class="msg hidden"></div>
@@ -60,6 +63,7 @@
     <div id="noPrinter" class="msg info hidden">ยังไม่มีเครื่องพิมพ์ของสาขานี้ ให้ผู้ดูแลระบบจับคู่คอมหน้าร้านก่อน</div>
 
     <div id="photoMsg" class="msg hidden"></div>
+    <div id="photoJobs" role="status"></div>
     <div id="photoCard" class="photo-card hidden">
       <div class="photo-head">
         <h2>รายการจากรูปถ่าย</h2>
@@ -141,8 +145,10 @@
       <div class="preview-head"><span class="f">ตัวอย่างฉลาก</span><button id="btnClear" type="button" class="ghost">ล้างข้อมูลผู้ป่วย</button></div>
       <div class="preview" id="preview"></div>
       <div id="jobMsg" class="msg hidden"></div>
+      <div id="printJobs" role="status"></div>
 
       <div class="printbar">
+        <div id="labelWarn" class="msg err hidden" role="status"></div>
         <a href="#preview" class="icon-btn thumb" aria-label="ดูตัวอย่างฉลาก" title="ดูตัวอย่างฉลาก"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M8 8h8M8 11.5h8M8 15h5"/></svg><span class="echo" aria-hidden="true"><i class="e-m"></i><i class="e-n"></i><i class="e-e"></i><i class="e-b"></i></span></a>
         <label class="copies" for="copies"><span>ดวง</span><input id="copies" type="number" min="1" max="20" value="1"></label>
         <button id="btnPrint" type="submit"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/><path d="M7 14h10v6H7z"/></svg><span>พิมพ์ฉลาก</span></button>

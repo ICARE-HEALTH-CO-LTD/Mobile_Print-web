@@ -16,26 +16,22 @@ export function photoRowsFrom(apiRows) {
       candidates,
       item: candidates.length > 0 ? candidates[0] : null,
       copies: 1,
+      exp: '',
       confirmed: false,
       removed: false,
     };
   });
 }
 
-/**
- * Validates photo rows and builds print.batch jobs.
- * Every non-removed row must have a matched item and confirmed === true.
- * Shared fields (date, pharmacist, exp) come from base; patient and qty stay blank.
- */
-/** The label a photo row prints: item fields plus shared date/pharmacist/exp; patient and qty stay blank. */
-export function rowLabel(item, base = {}) {
+/** The label a photo row prints: item fields, shared date/pharmacist, this box's own exp; patient and qty stay blank. */
+export function rowLabel(item, base = {}, exp = '') {
   return {
     ...itemToLabel(item),
     patient: '',
     qty: '',
     date: String((base && base.date) || ''),
     pharmacist: String((base && base.pharmacist) || ''),
-    exp: String((base && base.exp) || ''),
+    exp: String(exp || ''),
   };
 }
 
@@ -50,6 +46,10 @@ export function confirmAll(rows) {
   return missing;
 }
 
+/**
+ * Validates photo rows and builds print.batch jobs.
+ * Every non-removed row must have a matched item, confirmed === true and a label that fits (tooLong is not set).
+ */
 export function batchJobs(rows, base = {}) {
   const active = Array.isArray(rows) ? rows.filter((r) => r && !r.removed) : [];
   if (active.length === 0) return { error: 'ไม่มีรายการให้พิมพ์' };
@@ -64,7 +64,8 @@ export function batchJobs(rows, base = {}) {
     if (!Number.isInteger(copies) || copies < 1 || copies > 20) {
       return { error: 'จำนวนดวงต้องอยู่ระหว่าง 1 ถึง 20' };
     }
-    const label = rowLabel(row.item, base);
+    if (row.tooLong) return { error: 'มีฉลากที่ข้อความยาวเกิน กด "แก้ไข" แถวนั้นเพื่อลดข้อความ' };
+    const label = rowLabel(row.item, base, row.exp);
     if (!label.drug) {
       return { error: 'ยืนยันให้ครบทุกแถวก่อนพิมพ์' };
     }

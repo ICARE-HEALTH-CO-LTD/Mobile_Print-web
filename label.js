@@ -65,6 +65,14 @@ export function labelBlocks(l = {}) {
   return { meal, times };
 }
 
+/** Warning text when "times per day" and the number of ticked time slots disagree, else ''. */
+export function doseWarning(l = {}) {
+  const perDay = Number(clean(l.perDay));
+  const slots = labelBlocks(l).times.length;
+  if (!Number.isInteger(perDay) || perDay < 1 || !slots || perDay === slots) return '';
+  return `วันละ ${perDay} ครั้ง แต่ติ๊กช่วงเวลาไว้ ${slots} ช่วง ตรวจให้ตรงกันก่อนพิมพ์`;
+}
+
 /**
  * @param doc      document
  * @param printer  { header_name, header_addr, header_phone, label_w_mm, label_h_mm }
@@ -169,15 +177,22 @@ function tooBig(page) {
   return page.scrollHeight > page.clientHeight + 1 || [...page.querySelectorAll('.lb-body .lb-row, .lb-body .lb-flow, .lb-body .lb-val')].some(overflows);
 }
 
+const MIN_PT = 6;
+const MAX_PT = 8.5;
+
 /**
  * Keeps the body at the form's standard size and shrinks it only when the text would overflow.
  * Needs the page in a laid-out DOM (the phone preview, or the hub's off-screen #printArea).
+ * Returns false when the text is still cut off at the smallest size: such a label must not be printed.
+ * One parameter on purpose: pages.forEach(fitLabel) once passed the index as a font size and printed blank labels.
  */
-export function fitLabel(page, minPt = 6, maxPt = 8.5) {
+export function fitLabel(page) {
+  const minPt = MIN_PT;
+  const maxPt = MAX_PT;
   const body = page.querySelector('.lb-body');
-  if (!body) return;
+  if (!body) return true;
   body.style.fontSize = maxPt + 'pt';
-  if (!tooBig(page)) return;
+  if (!tooBig(page)) return true;
   let lo = minPt;
   let hi = maxPt;
   for (let i = 0; i < 8; i++) {
@@ -189,10 +204,11 @@ export function fitLabel(page, minPt = 6, maxPt = 8.5) {
   // step down until it fits: line wrapping can change between nearly equal sizes
   while (lo > minPt) {
     body.style.fontSize = lo + 'pt';
-    if (!tooBig(page)) return;
+    if (!tooBig(page)) return true;
     lo = Math.max(minPt, lo - 0.25);
   }
   body.style.fontSize = minPt + 'pt';
+  return !tooBig(page);
 }
 
 /** @page rule for the hub; numbers only, so it is safe to put in a <style> element. */

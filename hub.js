@@ -19,6 +19,7 @@ let pendingTimer = null;
 let deviceHash = null;
 let qrTimer = null;
 let qrLastBucket = -1;
+let reloadDue = false;
 
 // Only problems show on the counter screen (never patient names); every job is kept in prn_jobs.
 function log(text, problem = false) {
@@ -51,7 +52,8 @@ async function hubCall(action, body = {}) {
   try {
     return await api(action, { device, ...body });
   } catch (e) {
-    if (e.status === 401) forget('เครื่องนี้ถูกยกเลิกการจับคู่แล้ว กรุณาจับคู่ใหม่');
+    // only the server's own "device" answer unpairs this PC; any other 401 (a gateway or deploy mistake) must not
+    if (e.code === 'device') forget('เครื่องนี้ถูกยกเลิกการจับคู่แล้ว กรุณาจับคู่ใหม่');
     throw e;
   }
 }
@@ -128,7 +130,17 @@ async function drawQr(force = false) {
 function scheduleMidnight() {
   const bkk = Date.now() + 7 * 3600 * 1000;
   const wait = 86400 * 1000 - (bkk % (86400 * 1000)) + 60 * 1000;
-  setTimeout(() => { poll(); scheduleMidnight(); }, wait);
+  setTimeout(() => { reloadDue = true; poll(); scheduleMidnight(); }, wait);
+}
+
+// The page stays open for weeks: reload once a night to pick up a new version, but only when the site answers,
+// so a PC that is offline keeps the working page. If it fails, the next poll tries again.
+async function reloadIfDue() {
+  if (!reloadDue) return;
+  try {
+    const res = await fetch(location.href, { cache: 'reload' });
+    if (res.ok) location.reload();
+  } catch { /* offline: stay on this page */ }
 }
 
 function activate(st) {
@@ -212,8 +224,9 @@ async function poll() {
       setCode(r.code);
       for (const job of r.jobs) await printJob(job);
     } while (pollAgain);
+    await reloadIfDue();
   } catch (e) {
-    if (e.status !== 401) log('ดึงงานไม่ได้: ' + e.message, true);
+    if (e.code !== 'device') log('ดึงงานไม่ได้: ' + e.message, true);
   } finally {
     polling = false;
   }
@@ -226,7 +239,11 @@ async function printPages(label, copies) {
   area.replaceChildren(...pages);
   // wait for Thai fonts so the first label is not printed with a fallback font
   if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 3000))]);
-  pages.forEach(fitLabel); // after fonts: text size depends on the real Thai font metrics
+  // after fonts: text size depends on the real Thai font metrics
+  if (pages.map((p) => fitLabel(p)).includes(false)) {
+    area.replaceChildren();
+    throw new Error('ข้อความยาวเกินฉลาก ลดหมายเหตุหรือข้อบ่งใช้แล้วสั่งใหม่');
+  }
   window.print(); // silent with Chrome --kiosk-printing; otherwise the print dialog opens
   area.replaceChildren();
 }
@@ -236,7 +253,7 @@ async function printJob(job) {
   let error = '';
   try {
     await printPages(job.label, job.copies);
-    log(`พิมพ์แล้ว งาน #${job.id}`);
+    log(`ส่งเข้าเครื่องพิมพ์แล้ว งาน #${job.id}`);
   } catch (e) {
     ok = false;
     error = String((e && e.message) || e).slice(0, 200);
@@ -268,7 +285,7 @@ async function start() {
     else if (st.state === 'expired') forget('รหัสหมดอายุ กดขอรหัสใหม่');
     else forget('หน้านี้ถูกรีเฟรชระหว่างรอจับคู่ กดขอรหัสใหม่'); // the code is not stored, so it cannot be shown again
   } catch (e) {
-    if (e.status !== 401) { show($('msg'), e.message + ' · จะลองใหม่ใน 30 วินาที', 'err'); setTimeout(start, 30_000); }
+    if (e.code !== 'device') { show($('msg'), e.message + ' · จะลองใหม่ใน 30 วินาที', 'err'); setTimeout(start, 30_000); }
   }
 }
 

@@ -61,7 +61,7 @@ header.bar { position: sticky; top: 0; z-index: 5; display: grid; grid-template-
 header.bar h1 { margin: 0; font-size: 18px; font-weight: 700; white-space: nowrap; }
 header.bar small { font-size: 13px; color: var(--ink-2); grid-column: 1 / -1; grid-row: 2; min-width: 0; }
 header.bar small:empty { display: none; }
-header.bar button { grid-column: 2; grid-row: 1; }
+.bar-acts { grid-column: 2; grid-row: 1; display: flex; gap: 6px; }
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* four-lid mark: the organizer in miniature */
 .mark { width: 22px; height: 22px; border-radius: 6px; flex: none;
@@ -166,8 +166,9 @@ button:disabled { opacity: .45; cursor: default; }
 .preview-head .f { margin: 0; }
 .preview { scroll-margin: 80px 0 110px; display: flex; justify-content: center; padding: 14px; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: auto; }
 .preview .lb-page { box-shadow: 0 2px 10px rgba(0,0,0,.18); zoom: 1.35; }
-.printbar { position: sticky; bottom: 0; z-index: 4; display: flex; gap: 8px; margin: 14px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+.printbar { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; margin: 14px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--ground) 90%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line); }
+.printbar .msg { flex: 1 0 100%; margin: 0; }
 .copies { display: flex; flex-direction: column; justify-content: center; width: 76px; flex: none; }
 .copies span { font-size: 13px; font-weight: 600; color: var(--ink-2); text-align: center; }
 .copies input { min-height: 40px; padding: 4px; text-align: center; font-size: 20px; font-weight: 700; }
@@ -211,6 +212,7 @@ table.report tr.total td { font-weight: 700; }
 .photo-ctrl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .photo-copies { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink-2); }
 .photo-copies input { width: 64px; min-height: 44px; text-align: center; padding: 4px; }
+.photo-copies .exp-in { width: 110px; }
 .photo-confirm { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--surface); min-height: 44px; cursor: pointer; }
 .photo-confirm input { width: 20px; height: 20px; min-height: 0; accent-color: var(--ok); }
 .photo-confirm.disabled { opacity: .5; cursor: default; }
